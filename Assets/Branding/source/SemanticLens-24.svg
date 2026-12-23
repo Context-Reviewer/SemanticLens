@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 24 px drawing: one hub, two dependencies. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" role="img" aria-label="SemanticLens">
+  <title>SemanticLens</title>
+  <rect id="background" width="24" height="24" rx="5" fill="#0F172A"/>
+  <g id="lens" fill="none" stroke="#22D3EE" stroke-linecap="round">
+    <circle id="ring" cx="10" cy="10" r="6.9" stroke-width="2"/>
+    <path id="grip" d="M15.8 15.8L20 20" stroke-width="3.4"/>
+  </g>
+  <g id="dependencies" fill="none" stroke="#8B5CF6" stroke-linecap="round" stroke-width="1.5">
+    <path d="M8 8L13.5 8.5"/>
+    <path d="M8 8L8.5 13.5"/>
+  </g>
+  <g id="nodes" fill="#22D3EE">
+    <circle cx="13.5" cy="8.5" r="1.5"/>
+    <circle cx="8.5" cy="13.5" r="1.5"/>
+    <circle cx="8" cy="8" r="2" fill="#E2E8F0"/>
+  </g>
+</svg>

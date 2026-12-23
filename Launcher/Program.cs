@@ -27,6 +27,8 @@ internal sealed class Launcher : Window
     public Launcher()
     {
         Title = "SemanticLens | Launcher 1.0.1"; Width = 850; Height = 690; MinWidth = 680; MinHeight = 520;
+        Icon = System.Windows.Media.Imaging.BitmapFrame.Create(
+            new Uri("pack://application:,,,/Branding/SemanticLens.ico", UriKind.Absolute));
         Background = Color("#171D27"); Foreground = Color("#E5ECF5"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
         var style = new Style(typeof(Button)); style.Setters.Add(new Setter(Control.BackgroundProperty, Color("#29384B"))); style.Setters.Add(new Setter(Control.ForegroundProperty, Foreground)); style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(13,8,13,8))); style.Setters.Add(new Setter(FrameworkElement.MarginProperty,new Thickness(0,0,8,8))); Resources.Add(typeof(Button),style);
         output.Background = Color("#10151D"); output.Foreground = Color("#D2E0EF"); autoOpen.Foreground = Foreground;

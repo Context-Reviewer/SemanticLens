@@ -60,11 +60,17 @@ $sourceJson = ($sources |
     )
 
 if (!$template.Contains('__ANALYSIS_DATA__') -or
-    !$template.Contains('__SOURCE_DATA__')) {
+    !$template.Contains('__SOURCE_DATA__') -or
+    !$template.Contains('__FAVICON_DATA__')) {
     throw 'Required template placeholders missing.'
 }
 
+$faviconPath = Join-Path $PSScriptRoot '..\Assets\Branding\favicon.ico'
+$faviconData = [Convert]::ToBase64String([IO.File]::ReadAllBytes($faviconPath))
+
 $html = $template.Replace(
+    '__FAVICON_DATA__', $faviconData
+).Replace(
     '__SOURCE_DATA__', $sourceJson
 ).Replace(
     '__ANALYSIS_DATA__', $dataJson

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 32 px drawing: heavier strokes, round hub. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-label="SemanticLens">
+  <title>SemanticLens</title>
+  <rect id="background" width="32" height="32" rx="7" fill="#0F172A"/>
+  <g id="lens" fill="none" stroke="#22D3EE" stroke-linecap="round">
+    <circle id="ring" cx="13.5" cy="13.5" r="9.25" stroke-width="2.5"/>
+    <path id="grip" d="M21.2 21.2L27 27" stroke-width="4.4"/>
+  </g>
+  <g id="dependencies" fill="none" stroke="#8B5CF6" stroke-linecap="round" stroke-width="1.7">
+    <path d="M13.5 13.5L9.8 9.8"/>
+    <path d="M13.5 13.5L18.5 12.2"/>
+    <path d="M13.5 13.5L12.2 18.5"/>
+  </g>
+  <g id="nodes" fill="#22D3EE">
+    <circle cx="9.8" cy="9.8" r="1.5"/>
+    <circle cx="18.5" cy="12.2" r="1.5"/>
+    <circle cx="12.2" cy="18.5" r="1.5"/>
+    <circle cx="13.5" cy="13.5" r="2.3" fill="#E2E8F0"/>
+  </g>
+</svg>

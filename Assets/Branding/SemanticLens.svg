@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SemanticLens master icon. Used for 48 px and larger. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="SemanticLens">
+  <title>SemanticLens</title>
+  <rect id="background" width="1024" height="1024" rx="224" fill="#0F172A"/>
+  <g id="lens" fill="none" stroke="#22D3EE" stroke-linecap="round">
+    <circle id="ring" cx="420" cy="420" r="272" stroke-width="60"/>
+    <path id="neck" d="M618 618L720 720" stroke-width="60"/>
+    <path id="grip" d="M738 738L850 850" stroke-width="112"/>
+  </g>
+  <g id="dependencies" fill="none" stroke="#8B5CF6" stroke-linecap="round" stroke-width="42">
+    <path d="M420 420L305.4 305.4"/>
+    <path d="M420 420L576.5 378.1"/>
+    <path d="M420 420L378.1 576.5"/>
+  </g>
+  <g id="nodes" fill="#22D3EE">
+    <circle cx="305.4" cy="305.4" r="42"/>
+    <circle cx="576.5" cy="378.1" r="42"/>
+    <circle cx="378.1" cy="576.5" r="42"/>
+    <polygon id="hub" points="461.0,461.0 405.0,476.0 364.0,435.0 379.0,379.0 435.0,364.0 476.0,405.0" fill="#E2E8F0" stroke="#E2E8F0" stroke-width="16" stroke-linejoin="round"/>
+  </g>
+</svg>

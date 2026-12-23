@@ -3,6 +3,8 @@
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4)
 ![Platform](https://img.shields.io/badge/Platform-Windows-0078D4)
 
+<img src="Assets/Branding/SemanticLens.png" alt="SemanticLens logo" width="96" align="right">
+
 # SemanticLens
 
 **See how your code connects.**
