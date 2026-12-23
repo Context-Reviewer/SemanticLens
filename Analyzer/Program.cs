@@ -55,8 +55,11 @@ static async Task AnalyzeAsync(string[] args)
                 DelegateDeclarationSyntax or
                 BaseMethodDeclarationSyntax or
                 PropertyDeclarationSyntax or
+                IndexerDeclarationSyntax or
+                EnumMemberDeclarationSyntax or
                 EventDeclarationSyntax or
                 VariableDeclaratorSyntax or
+                SingleVariableDesignationSyntax or
                 LocalFunctionStatementSyntax))
                 continue;
 

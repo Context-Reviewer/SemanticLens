@@ -33,7 +33,7 @@ internal static class ReferenceIndex
                 document.FilePath ?? document.Name);
 
             foreach (var node in root.DescendantNodes()
-                .OfType<IdentifierNameSyntax>())
+                .OfType<SimpleNameSyntax>())
             {
                 var info = model.GetSymbolInfo(node);
                 var symbol = info.Symbol;

@@ -38,11 +38,17 @@ internal static class CallGraph
                 document.FilePath ?? document.Name);
 
             foreach (var syntax in root.DescendantNodes()
-                .OfType<InvocationExpressionSyntax>())
+                .Where(x => x is InvocationExpressionSyntax
+                    or BaseObjectCreationExpressionSyntax
+                    or ConstructorInitializerSyntax))
             {
                 var operation = model.GetOperation(syntax);
 
-                if (operation is not IInvocationOperation invocation)
+                var invocation = operation as IInvocationOperation;
+                var target = invocation?.TargetMethod
+                    ?? (operation as IObjectCreationOperation)?.Constructor;
+
+                if (target == null)
                 {
                     unresolved++;
                     continue;
@@ -51,12 +57,12 @@ internal static class CallGraph
                 var caller = model.GetEnclosingSymbol(
                     syntax.SpanStart);
 
-                var target = invocation.TargetMethod;
-
                 string dispatch =
-                    target.MethodKind == MethodKind.DelegateInvoke
+                    target.MethodKind == MethodKind.Constructor
+                        ? "Constructor"
+                        : target.MethodKind == MethodKind.DelegateInvoke
                         ? "Delegate"
-                        : invocation.IsVirtual
+                        : invocation?.IsVirtual == true
                             ? "Virtual"
                             : target.IsStatic
                                 ? "Static"

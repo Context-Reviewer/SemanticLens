@@ -26,6 +26,15 @@ internal static class VariableAccess
 
         var parent = current.Parent;
 
+        IOperation outer = current;
+
+        while (outer.Parent is ITupleOperation tuple)
+            outer = tuple;
+
+        if (outer.Parent is IDeconstructionAssignmentOperation deconstruction &&
+            ReferenceEquals(deconstruction.Target, outer))
+            return "Write";
+
         if (parent is IArgumentOperation argument)
         {
             return argument.Parameter?.RefKind switch
@@ -153,6 +162,18 @@ internal static class VariableAccess
                             declaration,
                             "Initialization");
                     }
+                }
+
+                if (syntax is SingleVariableDesignationSyntax designation &&
+                    designation.Ancestors().OfType<DeclarationExpressionSyntax>()
+                        .FirstOrDefault() is { } declarationExpression &&
+                    declarationExpression.Ancestors().OfType<AssignmentExpressionSyntax>()
+                        .FirstOrDefault() is { } assignment &&
+                    assignment.Left.Span.Contains(declarationExpression.Span) &&
+                    model.GetOperation(assignment) is IDeconstructionAssignmentOperation &&
+                    model.GetDeclaredSymbol(designation) is ILocalSymbol local)
+                {
+                    Add(local, designation, "Initialization");
                 }
 
                 if (syntax is not ExpressionSyntax)
