@@ -1,0 +1,39 @@
+# Build output
+**/bin/
+**/obj/
+**/app/
+**/publish/
+
+# Generated analysis and source snapshots
+**/Reports/
+**/Benchmarks/
+**/Backups/
+**/Results/
+**/PIPELINE_FAILURE.json
+
+# Local application state
+**/settings.json
+**/appsettings.local.json
+**/.vs/
+**/.idea/
+**/*.user
+**/*.suo
+
+# Backups and temporary files
+**/*.bak
+**/*.backup-*
+**/app.backup-*/
+**/*.tmp
+**/*.log
+
+# Credentials and signing keys
+.env
+.env.*
+*.pfx
+*.snk
+*.pem
+*.key
+
+# Windows files
+Thumbs.db
+Desktop.ini

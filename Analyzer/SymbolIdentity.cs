@@ -1,0 +1,59 @@
+using Microsoft.CodeAnalysis;
+using System.Text;
+using System.Security.Cryptography;
+
+internal static class SymbolIdentity
+{
+    internal static string GetId(ISymbol? symbol)
+    {
+        if (symbol == null)
+            return "";
+
+        if (symbol is IMethodSymbol method)
+            symbol = method.ReducedFrom ?? method;
+
+        symbol = symbol.OriginalDefinition;
+
+        string assembly =
+            symbol.ContainingAssembly?.Identity.ToString()
+            ?? "";
+
+        string? documentationId =
+            symbol.GetDocumentationCommentId();
+
+        string identity;
+
+        if (!string.IsNullOrEmpty(documentationId))
+        {
+            identity = string.Join("|",
+                "documentation",
+                assembly,
+                symbol.Kind,
+                documentationId);
+        }
+        else
+        {
+            var locations = symbol.Locations
+                .Where(x => x.IsInSource)
+                .Select(x =>
+                    $"{x.SourceTree?.FilePath}:" +
+                    $"{x.SourceSpan.Start}:" +
+                    $"{x.SourceSpan.Length}")
+                .OrderBy(x => x, StringComparer.Ordinal);
+
+            identity = string.Join("|",
+                "source",
+                assembly,
+                symbol.Kind,
+                GetId(symbol.ContainingSymbol),
+                symbol.Name,
+                string.Join(";", locations),
+                symbol.ToDisplayString(
+                    SymbolDisplayFormat.CSharpErrorMessageFormat));
+        }
+
+        return Convert.ToHexString(
+            SHA256.HashData(
+                Encoding.UTF8.GetBytes(identity)));
+    }
+}

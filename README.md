@@ -1,0 +1,52 @@
+# SemanticLens
+
+**See how your code connects.**
+
+SemanticLens is a local, compiler-aware C# source exploration toolkit built on Microsoft Roslyn. It generates a self-contained HTML browser alongside JSON and Markdown reports, with an optional Windows desktop launcher.
+
+## Features
+
+- Searchable declaration and reference indexes with semantic symbol identities.
+- Incoming and outgoing method calls, including overload resolution and recursion.
+- Variable access classification and interactive dependency graphs.
+- Syntax-highlighted source snapshots, folding and navigation history.
+- Automated regression tests and repeatable performance benchmarks.
+
+## Quick start
+
+Requirements: Windows, .NET 10 SDK, PowerShell 7 (`pwsh`), and a modern browser. Target projects must be loadable by MSBuild with their required SDKs and dependencies installed. Git is needed for cloning, not for analysis.
+
+From the repository root in PowerShell 7:
+
+```powershell
+.\Launcher\Install.ps1
+```
+
+The installer builds the framework-dependent WPF launcher, creates a SemanticLens desktop shortcut and opens the application. Select a trusted C# `.csproj`, then choose **Analyze project**. Keep the repository in place after installation.
+
+Alternatively, try the included example without installing the launcher:
+
+```powershell
+dotnet restore .\examples\Demo\Demo.csproj
+.\Analyzer\Analyze.ps1 -Project .\examples\Demo\Demo.csproj -Open
+```
+
+Reports are written to `Analyzer/Reports/`. See the [user guide](docs/USER-GUIDE.md) for navigation, tests and benchmarking.
+
+## Validation
+
+The independent rebranded build passed 45 regression checks and 84 pipeline checks across two fixture runs and one self-analysis run. The four semantic JSON reports were byte-identical across repeated fixture runs. These are controlled tests, not a guarantee of correctness for every C# project.
+
+```powershell
+.\Analyzer\Test-Analyzer.ps1
+```
+
+## Scope and privacy
+
+SemanticLens is a static source analyzer, not a debugger or decompiler. It does not establish actual runtime execution paths or values. Reflection, dynamic dispatch and indirect mutations may be incomplete. Projects with compiler errors or workspace diagnostics fail pipeline validation.
+
+Analyze only trusted projects: MSBuild project evaluation and restore are not sandboxed. Reports embed source text, symbol information and paths; do not publish them without review. The launcher stores recent project paths locally. Run only one operation against a given analyzer installation at a time.
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [third-party dependency information](THIRD-PARTY-NOTICES.md).

@@ -1,0 +1,2662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C# Semantic Source Browser</title>
+<style>
+:root {
+    color-scheme: dark;
+    --bg: #181818;
+    --panel: #202020;
+    --border: #383838;
+    --text: #dedede;
+    --muted: #999;
+    --accent: #8ab4f8;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px system-ui, sans-serif;
+}
+header {
+    padding: 20px;
+    border-bottom: 1px solid var(--border);
+}
+h1 { font-size: 20px; margin: 0 0 8px; }
+h2 { font-size: 16px; }
+small, .muted { color: var(--muted); }
+.toolbar {
+    display: flex;
+    gap: 8px;
+    padding: 12px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+}
+input, select, button {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 9px;
+}
+input { flex: 1; min-width: 180px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+main {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    height: calc(100vh - 155px);
+}
+aside, article {
+    overflow: auto;
+    padding: 14px;
+}
+aside { border-right: 1px solid var(--border); }
+.item {
+    padding: 10px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.item:hover, .selected { background: #303030; }
+.kind {
+    color: var(--accent);
+    font-size: 11px;
+    text-transform: uppercase;
+}
+.signature {
+    font-family: Consolas, monospace;
+    overflow-wrap: anywhere;
+}
+.card {
+    border: 1px solid var(--border);
+    padding: 14px;
+    margin-bottom: 12px;
+    border-radius: 6px;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+td, th {
+    padding: 8px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+@media(max-width: 750px) {
+    main {
+        grid-template-columns: 1fr;
+        height: auto;
+    }
+    aside { max-height: 40vh; }
+}
+</style>
+<style>
+.source-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 12px 0;
+}
+.source-window {
+    background: #151515;
+    border: 1px solid #383838;
+    border-radius: 6px;
+    max-height: 580px;
+    overflow: auto;
+    font: 13px/1.65 Consolas, monospace;
+    tab-size: 4;
+}
+.source-line {
+    display: flex;
+    min-width: max-content;
+    white-space: pre;
+}
+.line-number {
+    color: #777;
+    width: 58px;
+    flex-shrink: 0;
+    text-align: right;
+    padding-right: 16px;
+    user-select: none;
+}
+.line-code {
+    padding-right: 20px;
+}
+.active-line {
+    background: #27374c;
+    border-left: 3px solid #8ab4f8;
+}
+.source-keyword { color: #c586c0; }
+.source-string { color: #ce9178; }
+.source-comment { color: #6a9955; }
+.source-number { color: #b5cea8; }
+.source-directive { color: #9cdcfe; }
+.reference-link {
+    color: #8ab4f8;
+    cursor: pointer;
+    text-decoration: underline;
+}
+</style>
+<style id="browser-v03">
+html, body {
+    height: 100%;
+    overflow: hidden;
+}
+body {
+    display: flex;
+    flex-direction: column;
+}
+header {
+    padding: 12px 18px;
+    flex-shrink: 0;
+}
+.toolbar {
+    flex-shrink: 0;
+}
+main {
+    display: grid;
+    grid-template-columns:
+        var(--left-width, 280px)
+        5px
+        minmax(220px, 1fr)
+        5px
+        var(--right-width, 340px);
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    overflow: hidden;
+}
+aside, article, #source-panel {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    padding: 12px;
+}
+#source-panel {
+    display: flex;
+    flex-direction: column;
+}
+#embedded-source-viewer {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.source-window {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    position: relative;
+}
+.splitter {
+    background: #383838;
+    cursor: col-resize;
+    touch-action: none;
+}
+.splitter:hover {
+    background: #8ab4f8;
+}
+.panel-heading {
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: #999;
+    margin: 0 0 12px;
+}
+.tree-group {
+    margin: 4px 0;
+}
+.tree-group summary {
+    cursor: pointer;
+    padding: 7px 4px;
+    overflow-wrap: anywhere;
+}
+.tree-group summary:hover {
+    background: #303030;
+}
+.tree-group .tree-group {
+    margin-left: 10px;
+}
+.tree-group .item {
+    margin-left: 12px;
+    padding: 6px 8px;
+}
+.fold-button {
+    width: 20px;
+    flex-shrink: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #999;
+    font: inherit;
+}
+.fold-button:hover {
+    color: white;
+}
+.fold-placeholder {
+    color: #8ab4f8;
+    cursor: pointer;
+    margin-left: 10px;
+}
+.source-line[hidden] {
+    display: none !important;
+}
+.source-line {
+    border-left: 3px solid transparent;
+}
+.source-line.active-line {
+    border-left-color: #8ab4f8;
+}
+#details table {
+    font-size: 12px;
+}
+#details td, #details th {
+    padding: 6px 3px;
+}
+#details .card {
+    padding: 10px;
+}
+#details h2 {
+    overflow-wrap: anywhere;
+}
+.diagnostic-error { color: #f48771; }
+.diagnostic-warning { color: #cca700; }
+.diagnostic-info { color: #8ab4f8; }
+@media(max-width: 900px) {
+    main {
+        grid-template-columns:
+            180px 5px minmax(220px, 1fr)
+            5px 230px;
+    }
+}
+</style>
+<style id="dependency-usability-v071">
+.dep-toolbar {
+    gap: 10px;
+    padding: 10px 12px;
+    align-items: center;
+}
+.dep-toolbar label {
+    display: inline-flex !important;
+    flex: 0 0 auto !important;
+    width: auto !important;
+    gap: 5px !important;
+    white-space: nowrap;
+}
+.dep-toolbar input[type="checkbox"] {
+    width: 14px !important;
+    height: 14px !important;
+    min-width: 14px !important;
+    margin: 0 !important;
+    flex: 0 0 14px !important;
+}
+.dep-toolbar select {
+    width: auto !important;
+    min-width: 48px;
+    flex: 0 0 auto !important;
+}
+.dep-toolbar button {
+    width: auto !important;
+    flex: 0 0 auto !important;
+}
+.dep-canvas {
+    overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+}
+.dep-canvas.panning {
+    cursor: grabbing;
+}
+.dep-canvas svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.dep-sidebar summary {
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+}
+.dep-sidebar details {
+    padding: 4px 0;
+}
+.dep-view-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+}
+.dep-view-controls button {
+    min-width: 30px;
+}
+.dep-zoom-label {
+    min-width: 48px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    color: #aaa;
+}
+</style>
+<script id="performance-indexes-v091">
+function getIndexedReferences(id) {
+    if (!getIndexedReferences.index) {
+        const index = new Map();
+
+        for (const reference of references) {
+            const key = reference.TargetSymbolId;
+
+            if (!index.has(key)) {
+                index.set(key, []);
+            }
+
+            index.get(key).push(reference);
+        }
+
+        getIndexedReferences.index = index;
+    }
+
+    return getIndexedReferences.index.get(id) || [];
+}
+
+function getIndexedDeclarations(file) {
+    if (!getIndexedDeclarations.index) {
+        const index = new Map();
+
+        for (const declaration of declarations) {
+            if (!index.has(declaration.File)) {
+                index.set(declaration.File, []);
+            }
+
+            index.get(declaration.File).push(declaration);
+        }
+
+        getIndexedDeclarations.index = index;
+    }
+
+    return getIndexedDeclarations.index.get(file) || [];
+}
+
+
+</script>
+</head>
+<body>
+<header>
+<h1>C# Semantic Source Browser</h1>
+<div id="summary" class="muted"></div>
+</header>
+
+<div class="toolbar">
+<input id="search" placeholder="Search names, signatures or files...">
+<select id="kind"><option value="">All symbol types</option></select>
+<select id="file"><option value="">All source files</option></select>
+<button id="clear">Clear</button>
+</div>
+
+<main>
+<aside>
+<div id="count" class="muted"></div>
+<div id="results"></div>
+</aside>
+<article id="details">
+<h2>Symbol inspector</h2>
+<p class="muted">Select a declaration from the index.</p>
+</article>
+</main>
+
+<script id="dataset" type="application/json">__ANALYSIS_DATA__</script>
+
+<script>
+const data = JSON.parse(
+    document.getElementById('dataset').textContent
+);
+const declarations = data.declarations;
+const references = data.references;
+
+const el = id => document.getElementById(id);
+
+function node(tag, text, cls) {
+    const n = document.createElement(tag);
+    n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+}
+
+function populate(select, values) {
+    [...new Set(values)].sort().forEach(value => {
+        const option = node('option', value);
+        option.value = value;
+        select.appendChild(option);
+    });
+}
+
+populate(el('kind'), declarations.map(d => d.Kind));
+populate(el('file'), declarations.map(d => d.File));
+
+el('summary').textContent =
+    `${declarations.length} declarations | ` +
+    `${references.length} references | ` +
+    `${data.diagnostics.length} compiler diagnostics`;
+
+function render() {
+    const query = el('search').value.toLowerCase();
+    const kind = el('kind').value;
+    const file = el('file').value;
+
+    const matches = declarations.filter(d =>
+        (!kind || d.Kind === kind) &&
+        (!file || d.File === file) &&
+        [d.Name, d.Signature, d.File, d.ContainingType]
+            .join(' ').toLowerCase().includes(query)
+    );
+
+    el('count').textContent =
+        `${matches.length} matching declarations`;
+
+    el('results').replaceChildren();
+
+    matches.forEach(d => {
+        const item = node('div', '', 'item');
+        item.append(
+            node('div', d.Kind, 'kind'),
+            node('div', d.Name),
+            node('small', `${d.File}:${d.StartLine}`)
+        );
+        item.onclick = () => inspect(d, item);
+        el('results').appendChild(item);
+    });
+}
+
+function inspect(d, item) {
+    document.querySelectorAll('.selected')
+        .forEach(n => n.classList.remove('selected'));
+
+    item.classList.add('selected');
+
+    const panel = el('details');
+    panel.replaceChildren();
+
+    panel.append(
+        node('h2', d.Name),
+        node('div', d.Kind, 'kind')
+    );
+
+    const card = node('div', '', 'card');
+
+    card.append(
+        node('div', d.Signature, 'signature'),
+        node('p', `Containing type: ${d.ContainingType || '-'}`),
+        node('p', `File: ${d.File}`),
+        node('p', `Lines: ${d.StartLine}-${d.EndLine}`)
+    );
+
+    const copy = node('button', 'Copy source location');
+    copy.onclick = async () => {
+        const location = `${d.File}:${d.StartLine}`;
+        try {
+            await navigator.clipboard.writeText(location);
+            copy.textContent = 'Copied';
+        } catch {
+            window.prompt('Copy source location:', location);
+        }
+    };
+
+    card.appendChild(copy);
+    panel.appendChild(card);
+
+    const matches = getIndexedReferences(d.SymbolId);
+
+    panel.append(
+        node('h2', `Matching references (${matches.length})`),
+        node('p',
+            'References matched using compiler-derived semantic identities.',
+            'muted')
+    );
+
+    const table = node('table', '');
+    const heading = node('tr', '');
+
+    ['File', 'Line', 'Column', 'Assembly'].forEach(
+        label => heading.appendChild(node('th', label))
+    );
+
+    table.appendChild(heading);
+
+    matches.forEach(r => {
+        const row = node('tr', '');
+        [r.File, r.Line, r.Column, r.Assembly].forEach(
+            value => row.appendChild(node('td', String(value)))
+        );
+        table.appendChild(row);
+    });
+
+    panel.appendChild(table);
+}
+
+el('search').oninput = render;
+el('kind').onchange = render;
+el('file').onchange = render;
+
+el('clear').onclick = () => {
+    el('search').value = '';
+    el('kind').value = '';
+    el('file').value = '';
+    render();
+};
+
+render();
+</script>
+<script id="source-snapshot" type="application/json">__SOURCE_DATA__</script>
+<script>
+const sourceFiles = JSON.parse(
+    document.getElementById('source-snapshot').textContent
+);
+
+const historyStack = [];
+let historyPosition = -1;
+
+function highlightLine(line, target) {
+    const pattern = /(\/\/.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|#(?:region|endregion|if|endif|else)\b|\b(?:using|namespace|class|struct|record|interface|enum|public|private|internal|protected|static|readonly|partial|sealed|override|virtual|void|bool|int|float|double|string|var|new|return|if|else|foreach|for|while|switch|case|break|continue|true|false|null|async|await|try|catch|throw|ref|out|in)\b|\b\d+(?:\.\d+)?[fFdDmM]?\b)/g;
+
+    let previous = 0;
+
+    for (const match of line.matchAll(pattern)) {
+        target.appendChild(document.createTextNode(
+            line.slice(previous, match.index)
+        ));
+
+        const value = match[0];
+        let cls = 'source-keyword';
+
+        if (value.startsWith('//'))
+            cls = 'source-comment';
+        else if (value.startsWith('"') || value.startsWith("'"))
+            cls = 'source-string';
+        else if (value.startsWith('#'))
+            cls = 'source-directive';
+        else if (/^\d/.test(value))
+            cls = 'source-number';
+
+        target.appendChild(node('span', value, cls));
+        previous = match.index + value.length;
+    }
+
+    target.appendChild(document.createTextNode(
+        line.slice(previous)
+    ));
+}
+
+function showSource(file, line, remember = true) {
+    if (remember) {
+        historyStack.splice(historyPosition + 1);
+        historyStack.push({file, line});
+        historyPosition = historyStack.length - 1;
+    }
+
+    let viewer = el('embedded-source-viewer');
+
+    if (!viewer) {
+        viewer = node('section', '', 'card');
+        viewer.id = 'embedded-source-viewer';
+        el('details').prepend(viewer);
+    }
+
+    viewer.replaceChildren();
+
+    viewer.appendChild(node('h2', 'Source viewer'));
+
+    const toolbar = node('div', '', 'source-toolbar');
+
+    const back = node('button', '← Back');
+    const forward = node('button', 'Forward →');
+
+    back.disabled = historyPosition <= 0;
+    forward.disabled =
+        historyPosition >= historyStack.length - 1;
+
+    back.onclick = () => {
+        if (historyPosition <= 0) return;
+        const entry = historyStack[--historyPosition];
+        showSource(entry.file, entry.line, false);
+    };
+
+    forward.onclick = () => {
+        if (historyPosition >= historyStack.length - 1) return;
+        const entry = historyStack[++historyPosition];
+        showSource(entry.file, entry.line, false);
+    };
+
+    toolbar.append(
+        back,
+        forward,
+        node('span', `${file}:${line}`, 'signature')
+    );
+
+    viewer.appendChild(toolbar);
+
+    if (!Object.hasOwn(sourceFiles, file)) {
+        viewer.appendChild(node(
+            'p', 'Source snapshot unavailable for this file.'
+        ));
+        return;
+    }
+
+    const lines = sourceFiles[file].split(/\r?\n/);
+    const windowBox = node('div', '', 'source-window');
+
+    let selected = null;
+
+    lines.forEach((text, index) => {
+        const number = index + 1;
+
+        const row = node(
+            'div',
+            '',
+            number === line
+                ? 'source-line active-line'
+                : 'source-line'
+        );
+
+        const code = node('span', '', 'line-code');
+        highlightLine(text, code);
+
+        row.append(
+            node('span', String(number), 'line-number'),
+            code
+        );
+
+        windowBox.appendChild(row);
+
+        if (number === line) selected = row;
+    });
+
+    viewer.appendChild(windowBox);
+
+    if (selected) {
+        requestAnimationFrame(() => {
+            windowBox.scrollTop =
+                selected.offsetTop -
+                windowBox.offsetTop -
+                windowBox.clientHeight / 3;
+        });
+    }
+}
+
+const originalInspect = inspect;
+
+inspect = function(d, item) {
+    originalInspect(d, item);
+    showSource(d.File, d.StartLine);
+
+    el('details').querySelectorAll('table tr')
+        .forEach((row, index) => {
+            if (index === 0) return;
+
+            const cells = row.querySelectorAll('td');
+
+            if (cells.length < 2) return;
+
+            const file = cells[0].textContent;
+            const line = Number(cells[1].textContent);
+
+            cells[0].classList.add('reference-link');
+            cells[1].classList.add('reference-link');
+
+            cells[0].onclick = cells[1].onclick = () =>
+                showSource(file, line);
+        });
+};
+
+render();
+</script>
+<script>
+const mainPanel = document.querySelector('main');
+const inspector = el('details');
+const explorer = document.querySelector('aside');
+
+const sourcePanel = node('section', '');
+sourcePanel.id = 'source-panel';
+sourcePanel.appendChild(
+    node('div', 'SOURCE VIEWER', 'panel-heading')
+);
+sourcePanel.appendChild(
+    node('p', 'Select a declaration to view its source.', 'muted')
+);
+
+const leftDivider = node('div', '', 'splitter');
+const rightDivider = node('div', '', 'splitter');
+
+mainPanel.replaceChildren(
+    explorer,
+    leftDivider,
+    sourcePanel,
+    rightDivider,
+    inspector
+);
+
+explorer.prepend(
+    node('div', 'EXPLORER', 'panel-heading')
+);
+
+function enableResize(divider, side) {
+    divider.addEventListener('pointerdown', event => {
+        event.preventDefault();
+        divider.setPointerCapture(event.pointerId);
+        document.body.style.userSelect = 'none';
+
+        divider.onpointermove = move => {
+            const bounds = mainPanel.getBoundingClientRect();
+
+            const opposite = side === 'left'
+                ? inspector.getBoundingClientRect().width
+                : explorer.getBoundingClientRect().width;
+
+            const maximum = Math.max(
+                150,
+                bounds.width - opposite - 240
+            );
+
+            const requested = side === 'left'
+                ? move.clientX - bounds.left
+                : bounds.right - move.clientX;
+
+            const width = Math.min(
+                maximum,
+                Math.max(150, requested)
+            );
+
+            mainPanel.style.setProperty(
+                `--${side}-width`,
+                `${width}px`
+            );
+        };
+
+        const finish = () => {
+            divider.onpointermove = null;
+            document.body.style.userSelect = '';
+        };
+
+        divider.onpointerup = finish;
+        divider.onpointercancel = finish;
+        divider.onlostpointercapture = finish;
+    });
+}
+
+enableResize(leftDivider, 'left');
+enableResize(rightDivider, 'right');
+
+// Local-variable visibility
+
+const localsLabel = node('label', '');
+const localsToggle = document.createElement('input');
+
+localsToggle.type = 'checkbox';
+localsToggle.checked = false;
+localsToggle.style.minWidth = '0';
+
+localsLabel.append(
+    localsToggle,
+    document.createTextNode(' Show locals')
+);
+
+document.querySelector('.toolbar')
+    .appendChild(localsLabel);
+
+// Diagnostic summary
+
+const errors = data.diagnostics.filter(
+    d => d.Severity === 'Error'
+).length;
+
+const warnings = data.diagnostics.filter(
+    d => d.Severity === 'Warning'
+).length;
+
+const others = data.diagnostics.length -
+    errors - warnings;
+
+el('summary').replaceChildren(
+    node('span',
+        `${declarations.length} declarations | ` +
+        `${references.length} references | `),
+    node('span', `${errors} errors`, 'diagnostic-error'),
+    node('span', ' | '),
+    node('span', `${warnings} warnings`, 'diagnostic-warning'),
+    node('span', ` | ${others} other diagnostics`, 'diagnostic-info')
+);
+
+const diagnosticsButton = node('button', 'Diagnostics');
+
+diagnosticsButton.onclick = () => {
+    inspector.replaceChildren(
+        node('h2', 'Compiler diagnostics')
+    );
+
+    data.diagnostics.forEach(d => {
+        const card = node('div', '', 'card');
+        card.append(
+            node('div',
+                `${d.Severity} ${d.Id}`,
+                d.Severity === 'Error'
+                    ? 'diagnostic-error'
+                    : d.Severity === 'Warning'
+                        ? 'diagnostic-warning'
+                        : 'diagnostic-info'),
+            node('p', d.Message),
+            node('small', d.Location)
+        );
+        inspector.appendChild(card);
+    });
+};
+
+document.querySelector('.toolbar')
+    .appendChild(diagnosticsButton);
+
+// Hierarchical explorer
+
+const expandedGroups = new Set();
+
+function groupNode(label, key, parent, defaultOpen) {
+    const group = node('details', '', 'tree-group');
+
+    group.open = expandedGroups.has(key) || defaultOpen;
+
+    group.appendChild(node('summary', label));
+
+    group.addEventListener('toggle', () => {
+        if (group.open)
+            expandedGroups.add(key);
+        else
+            expandedGroups.delete(key);
+    });
+
+    parent.appendChild(group);
+    return group;
+}
+
+render = function() {
+    const query = el('search').value.toLowerCase();
+    const kind = el('kind').value;
+    const file = el('file').value;
+
+    const matches = declarations.filter(d =>
+        (!kind || d.Kind === kind) &&
+        (!file || d.File === file) &&
+        (localsToggle.checked ||
+            d.Kind !== 'Local' ||
+            kind === 'Local' ||
+            query.length > 0) &&
+        [d.Name, d.Signature, d.File, d.ContainingType]
+            .join(' ').toLowerCase().includes(query)
+    );
+
+    el('count').textContent =
+        `${matches.length} matching declarations`;
+
+    const results = el('results');
+    results.replaceChildren();
+
+    const files = [...new Set(matches.map(d => d.File))];
+
+    files.forEach(fileName => {
+        const members = matches.filter(
+            d => d.File === fileName
+        );
+
+        const fileGroup = groupNode(
+            `${fileName} (${members.length})`,
+            `file:${fileName}`,
+            results,
+            !!query || !!file
+        );
+
+        const types = [...new Set(
+            members.map(d =>
+                d.ContainingType || '(File scope)')
+        )];
+
+        types.forEach(type => {
+            const typeMembers = members.filter(d =>
+                (d.ContainingType || '(File scope)') === type
+            );
+
+            const typeGroup = groupNode(
+                type,
+                `${fileName}:${type}`,
+                fileGroup,
+                !!query
+            );
+
+            const kinds = [...new Set(
+                typeMembers.map(d => d.Kind)
+            )];
+
+            kinds.forEach(memberKind => {
+                const entries = typeMembers.filter(
+                    d => d.Kind === memberKind
+                );
+
+                const kindGroup = groupNode(
+                    `${memberKind} (${entries.length})`,
+                    `${fileName}:${type}:${memberKind}`,
+                    typeGroup,
+                    !!query
+                );
+
+                entries.forEach(d => {
+                    const item = node('div', '', 'item');
+
+                    item.append(
+                        node('div', d.Name),
+                        node('small', `Line ${d.StartLine}`)
+                    );
+
+                    item.onclick = () => inspect(d, item);
+                    kindGroup.appendChild(item);
+                });
+            });
+        });
+    });
+};
+
+localsToggle.onchange = render;
+el('search').oninput = render;
+el('kind').onchange = render;
+el('file').onchange = render;
+
+// Source folding
+
+function getFoldRanges(file) {
+    const ranges = new Map();
+    const lines = sourceFiles[file].split(/\r?\n/);
+    const regions = [];
+
+    lines.forEach((line, index) => {
+        if (/^\s*#region\b/.test(line)) {
+            regions.push(index + 1);
+        }
+
+        if (/^\s*#endregion\b/.test(line) &&
+            regions.length) {
+
+            const start = regions.pop();
+            ranges.set(start, index + 1);
+        }
+    });
+
+    getIndexedDeclarations(file).filter(d => ['Method', 'NamedType', 'Property'].includes(d.Kind) &&
+        d.EndLine > d.StartLine
+    ).forEach(d => {
+        const previous = ranges.get(d.StartLine) || 0;
+
+        ranges.set(
+            d.StartLine,
+            Math.max(previous, d.EndLine)
+        );
+    });
+
+    return ranges;
+}
+
+function installFolding(file) {
+    if (!Object.hasOwn(sourceFiles, file)) return;
+
+    const rows = [...sourcePanel.querySelectorAll(
+        '.source-line'
+    )];
+
+    const ranges = getFoldRanges(file);
+    const collapsed = new Set();
+    const controls = new Map();
+
+    function updateFolds() {
+        rows.forEach((row, index) => {
+            const line = index + 1;
+
+            row.hidden = [...collapsed].some(start =>
+                line > start &&
+                line <= ranges.get(start)
+            );
+        });
+
+        controls.forEach((control, start) => {
+            const closed = collapsed.has(start);
+
+            control.button.textContent =
+                closed ? '\u25B8' : '\u25BE';
+
+            control.placeholder.hidden = !closed;
+        });
+    }
+
+    rows.forEach((row, index) => {
+        const line = index + 1;
+        const button = node('button', '', 'fold-button');
+
+        if (ranges.has(line)) {
+            button.textContent = '\u25BE';
+
+            const placeholder = node(
+                'span',
+                ` ... ${ranges.get(line) - line} lines`,
+                'fold-placeholder'
+            );
+
+            placeholder.hidden = true;
+
+            const toggle = () => {
+                if (collapsed.has(line))
+                    collapsed.delete(line);
+                else
+                    collapsed.add(line);
+
+                updateFolds();
+            };
+
+            button.onclick = toggle;
+            placeholder.onclick = toggle;
+
+            row.appendChild(placeholder);
+
+            controls.set(line, {
+                button,
+                placeholder
+            });
+        } else {
+            button.disabled = true;
+        }
+
+        row.prepend(button);
+    });
+
+    const toolbar = sourcePanel.querySelector(
+        '.source-toolbar'
+    );
+
+    if (!toolbar) return;
+
+    const expand = node('button', 'Expand all');
+    const collapse = node('button', 'Collapse all');
+
+    expand.onclick = () => {
+        collapsed.clear();
+        updateFolds();
+    };
+
+    collapse.onclick = () => {
+        ranges.forEach((end, start) =>
+            collapsed.add(start)
+        );
+        updateFolds();
+    };
+
+    toolbar.append(expand, collapse);
+}
+
+// Move the existing source viewer into its own panel
+
+const previousShowSource = showSource;
+
+showSource = function(file, line, remember = true) {
+    const oldViewer = el('embedded-source-viewer');
+
+    if (oldViewer) oldViewer.remove();
+
+    previousShowSource(file, line, remember);
+
+    const viewer = el('embedded-source-viewer');
+
+    if (viewer) {
+        sourcePanel.replaceChildren(viewer);
+        installFolding(file);
+    }
+};
+
+render();
+</script>
+<script id="semantic-identities-v04">
+const identityDeclarations = new Map();
+
+declarations.forEach(d => {
+    if (!identityDeclarations.has(d.SymbolId)) {
+        identityDeclarations.set(d.SymbolId, []);
+    }
+
+    identityDeclarations.get(d.SymbolId).push(d);
+});
+
+const identityInspect = inspect;
+
+inspect = function(d, item) {
+    identityInspect(d, item);
+
+    const panel = el('details');
+
+    const identityCard = node('div', '', 'card');
+
+    identityCard.appendChild(
+        node('h2', 'Semantic identity')
+    );
+
+    identityCard.appendChild(
+        node('div', d.SymbolId || 'Unavailable', 'signature')
+    );
+
+    const copyId = node('button', 'Copy symbol ID');
+
+    copyId.onclick = async () => {
+        try {
+            await navigator.clipboard.writeText(d.SymbolId);
+            copyId.textContent = 'Copied';
+        } catch {
+            window.prompt('Copy symbol ID:', d.SymbolId);
+        }
+    };
+
+    identityCard.appendChild(copyId);
+
+    const sites = identityDeclarations.get(d.SymbolId) || [];
+
+    identityCard.appendChild(
+        node('p', `Declaration sites: ${sites.length}`)
+    );
+
+    if (sites.length > 1) {
+        identityCard.appendChild(
+            node('h2', 'Shared declaration sites')
+        );
+
+        sites.forEach(site => {
+            const button = node(
+                'button',
+                `${site.File}:${site.StartLine}`
+            );
+
+            button.style.display = 'block';
+            button.style.marginBottom = '5px';
+
+            button.onclick = () => {
+                showSource(site.File, site.StartLine);
+            };
+
+            identityCard.appendChild(button);
+        });
+    }
+
+    panel.appendChild(identityCard);
+};
+
+const uniqueCount = identityDeclarations.size;
+
+el('summary').appendChild(
+    node('span', ` | ${uniqueCount} unique symbols`)
+);
+
+render();
+</script>
+<script id="call-graph-v05">
+const callSites = data.calls || [];
+const incomingIndex = new Map();
+const outgoingIndex = new Map();
+
+function addCallIndex(index, id, call) {
+    if (!index.has(id)) index.set(id, []);
+    index.get(id).push(call);
+}
+
+callSites.forEach(call => {
+    addCallIndex(incomingIndex, call.TargetId, call);
+    addCallIndex(outgoingIndex, call.CallerId, call);
+});
+
+function makeCallSection(title, calls, incoming) {
+    const section = node('div', '', 'card');
+
+    section.appendChild(
+        node('h2', `${title} (${calls.length})`)
+    );
+
+    if (!calls.length) {
+        section.appendChild(
+            node('p', 'No indexed invocation sites.', 'muted')
+        );
+        return section;
+    }
+
+    const groups = new Map();
+
+    calls.forEach(call => {
+        const id = incoming ? call.CallerId : call.TargetId;
+
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push(call);
+    });
+
+    groups.forEach(group => {
+        const first = group[0];
+
+        const id = incoming
+            ? first.CallerId
+            : first.TargetId;
+
+        const name = incoming
+            ? first.Caller
+            : first.Target;
+
+        const details = node('details');
+
+        const internal = identityDeclarations.has(id);
+
+        const summary = node(
+            'summary',
+            `${name} (${group.length})`
+        );
+
+        summary.style.overflowWrap = 'anywhere';
+        details.appendChild(summary);
+
+        details.appendChild(
+            node('p',
+                internal
+                    ? 'Indexed symbol'
+                    : 'Outside declaration index',
+                'muted')
+        );
+
+        group.forEach(call => {
+            const link = node(
+                'button',
+                `${call.File}:${call.Line}:${call.Column}`
+            );
+
+            link.style.display = 'block';
+            link.style.marginBottom = '4px';
+
+            link.onclick = () => {
+                showSource(call.File, call.Line);
+            };
+
+            details.appendChild(link);
+
+            details.appendChild(
+                node('div', call.Dispatch, 'muted')
+            );
+        });
+
+        section.appendChild(details);
+    });
+
+    return section;
+}
+
+const callGraphInspect = inspect;
+
+inspect = function(d, item) {
+    callGraphInspect(d, item);
+
+    const panel = el('details');
+
+    const incoming = incomingIndex.get(d.SymbolId) || [];
+    const outgoing = outgoingIndex.get(d.SymbolId) || [];
+
+    if (d.Kind !== 'Method' &&
+        !incoming.length &&
+        !outgoing.length) return;
+
+    panel.appendChild(
+        makeCallSection('Incoming calls', incoming, true)
+    );
+
+    panel.appendChild(
+        makeCallSection('Outgoing calls', outgoing, false)
+    );
+
+    panel.appendChild(
+        node('p',
+            'Compiler-resolved invocation sites. ' +
+            'Runtime dispatch targets may differ.',
+            'muted')
+    );
+};
+
+render();
+</script>
+<style id="variable-access-style-v06">
+.access-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 10px 0;
+}
+.access-stat {
+    border: 1px solid #444;
+    border-radius: 5px;
+    padding: 8px;
+    overflow-wrap: anywhere;
+}
+.access-stat strong {
+    display: block;
+    font-size: 20px;
+    margin-top: 3px;
+}
+.access-group {
+    border-top: 1px solid #444;
+    padding: 8px 0;
+}
+.access-location {
+    display: block;
+    margin: 5px 0;
+}
+.access-context {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+    opacity: .75;
+    margin-bottom: 8px;
+}
+</style>
+
+<script id="variable-access-v06">
+const variableAccessSites = data.accesses || [];
+const variableAccessIndex = new Map();
+
+const accessDefinitions = [
+    ["Initialization", "Initialization", "#9aa9bd"],
+    ["Read", "Read", "#80bb91"],
+    ["Write", "Write", "#e5ad70"],
+    ["ReadWrite", "Read + Write", "#bd9ce8"],
+    ["ReadConditionalWrite", "Conditional Write", "#d6b76a"],
+    ["RefArgument", "Ref Argument", "#8ab8e8"],
+    ["OutArgument", "Out Argument", "#e28c8c"],
+    ["InArgument", "In Argument", "#83c6cc"],
+    ["RefAssignment", "Ref Assignment", "#a2b7de"],
+    ["NameOnly", "Name Only", "#aaaaaa"]
+];
+
+variableAccessSites.forEach(access => {
+    if (!variableAccessIndex.has(access.SymbolId)) {
+        variableAccessIndex.set(access.SymbolId, []);
+    }
+
+    variableAccessIndex
+        .get(access.SymbolId)
+        .push(access);
+});
+
+function makeVariableAccessSection(d) {
+    const sites =
+        variableAccessIndex.get(d.SymbolId) || [];
+
+    const section = node('div', '', 'card');
+
+    section.appendChild(
+        node('h2', `Variable accesses (${sites.length})`)
+    );
+
+    if (!sites.length) {
+        section.appendChild(
+            node('p', 'No indexed access sites.', 'muted')
+        );
+
+        return section;
+    }
+
+    const summary = node('div', '', 'access-summary');
+
+    const groups = new Map();
+
+    sites.forEach(access => {
+        if (!groups.has(access.Access)) {
+            groups.set(access.Access, []);
+        }
+
+        groups.get(access.Access).push(access);
+    });
+
+    const definitions = [...accessDefinitions];
+
+    groups.forEach((items, kind) => {
+        if (!definitions.some(x => x[0] === kind)) {
+            definitions.push([kind, kind, '#aaaaaa']);
+        }
+    });
+
+    definitions.forEach(([kind, label, color]) => {
+        const items = groups.get(kind) || [];
+
+        if (!items.length) return;
+
+        const stat = node('div', '', 'access-stat');
+
+        stat.appendChild(node('div', label));
+
+        const count = node('strong', String(items.length));
+
+        count.style.color = color;
+
+        stat.appendChild(count);
+        summary.appendChild(stat);
+    });
+
+    section.appendChild(summary);
+
+    definitions.forEach(([kind, label, color]) => {
+        const items = groups.get(kind) || [];
+
+        if (!items.length) return;
+
+        const group = node('details', '', 'access-group');
+
+        const heading = node(
+            'summary',
+            `${label} (${items.length})`
+        );
+
+        heading.style.color = color;
+        group.appendChild(heading);
+
+        items.forEach(access => {
+            const button = node(
+                'button',
+                `${access.File}:${access.Line}:${access.Column}`,
+                'access-location'
+            );
+
+            button.onclick = () => {
+                showSource(access.File, access.Line);
+            };
+
+            group.appendChild(button);
+
+            group.appendChild(
+                node(
+                    'div',
+                    access.Context || '(Unknown context)',
+                    'access-context'
+                )
+            );
+        });
+
+        section.appendChild(group);
+    });
+
+    section.appendChild(
+        node(
+            'p',
+            'Direct semantic access classification. ' +
+            'Indirect mutations and runtime side effects ' +
+            'are not comprehensively modeled.',
+            'muted'
+        )
+    );
+
+    return section;
+}
+
+const variableAccessInspect = inspect;
+
+inspect = function(d, item) {
+    variableAccessInspect(d, item);
+
+    const supported = [
+        'Local',
+        'Field',
+        'Parameter',
+        'Property'
+    ];
+
+    if (!supported.includes(d.Kind)) return;
+
+    el('details').appendChild(
+        makeVariableAccessSection(d)
+    );
+};
+
+el('summary').appendChild(
+    node(
+        'span',
+        ` | ${variableAccessSites.length} variable accesses`
+    )
+);
+
+render();
+</script>
+<style id="dependency-graph-style-v07">
+#dependency-overlay {
+    position: fixed;
+    inset: 24px;
+    z-index: 10000;
+    background: #191919;
+    color: #ddd;
+    border: 1px solid #555;
+    border-radius: 8px;
+    box-shadow: 0 0 0 100vmax #0009;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+#dependency-overlay[hidden] {
+    display: none;
+}
+.dep-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px;
+    border-bottom: 1px solid #444;
+}
+.dep-toolbar strong {
+    font-size: 16px;
+}
+.dep-toolbar label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+.dep-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    flex: 1;
+    min-height: 0;
+}
+.dep-canvas {
+    overflow: auto;
+    background: #121212;
+}
+.dep-sidebar {
+    overflow: auto;
+    padding: 12px;
+    border-left: 1px solid #444;
+    overflow-wrap: anywhere;
+}
+.dep-status {
+    padding: 8px 12px;
+    border-top: 1px solid #444;
+    color: #aaa;
+}
+.dep-node {
+    cursor: pointer;
+}
+.dep-node:hover rect {
+    stroke: #fff;
+    stroke-width: 2;
+}
+.dep-edge {
+    fill: none;
+    opacity: .65;
+}
+.dep-sidebar button {
+    display: block;
+    margin: 6px 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+</style>
+
+<script id="dependency-graph-v07">
+(() => {
+    const symbols = new Map();
+    const edges = new Map();
+    const adjacency = new Map();
+
+    const colors = {
+        Call: '#80aef0',
+        Read: '#80bb91',
+        Write: '#e5ad70',
+        ReadWrite: '#bd9ce8',
+        Reference: '#83c6cc',
+        Other: '#aaaaaa'
+    };
+
+    function register(id, name, kind) {
+        if (!id) return;
+
+        if (!symbols.has(id)) {
+            symbols.set(id, {
+                id,
+                name: name || '(Unknown)',
+                kind: kind || 'Unindexed',
+                declarations: []
+            });
+        }
+
+        return symbols.get(id);
+    }
+
+    declarations.forEach(d => {
+        const symbol = register(
+            d.SymbolId,
+            d.Signature,
+            d.Kind
+        );
+
+        if (symbol) symbol.declarations.push(d);
+    });
+
+    function addEdge(from, to, kind, site) {
+        if (!from || !to) return;
+
+        const key = JSON.stringify([from, to, kind]);
+
+        if (!edges.has(key)) {
+            const edge = {
+                key,
+                from,
+                to,
+                kind,
+                sites: []
+            };
+
+            edges.set(key, edge);
+
+            for (const id of new Set([from, to])) {
+                if (!adjacency.has(id)) {
+                    adjacency.set(id, []);
+                }
+
+                adjacency.get(id).push(edge);
+            }
+        }
+
+        edges.get(key).sites.push(site);
+    }
+
+    (data.calls || []).forEach(call => {
+        register(call.CallerId, call.Caller, 'Caller');
+        register(call.TargetId, call.Target, 'Method');
+
+        addEdge(
+            call.CallerId,
+            call.TargetId,
+            'Call',
+            call
+        );
+    });
+
+    function accessKind(access) {
+        switch (access) {
+            case 'Read':
+            case 'InArgument':
+                return 'Read';
+
+            case 'Write':
+            case 'Initialization':
+            case 'OutArgument':
+                return 'Write';
+
+            case 'ReadWrite':
+            case 'ReadConditionalWrite':
+                return 'ReadWrite';
+
+            case 'RefArgument':
+            case 'RefAssignment':
+                return 'Reference';
+
+            default:
+                return 'Other';
+        }
+    }
+
+    (data.accesses || []).forEach(access => {
+        register(
+            access.ContextId,
+            access.Context,
+            'Context'
+        );
+
+        register(
+            access.SymbolId,
+            access.Symbol,
+            access.SymbolKind
+        );
+
+        addEdge(
+            access.ContextId,
+            access.SymbolId,
+            accessKind(access.Access),
+            access
+        );
+    });
+
+    const overlay = node('div');
+    overlay.id = 'dependency-overlay';
+    overlay.hidden = true;
+
+    const toolbar = node('div', '', 'dep-toolbar');
+    toolbar.appendChild(
+        node('strong', 'Dependency Explorer')
+    );
+
+    const depth = node('select');
+
+    [1, 2, 3, 4].forEach(value => {
+        const option = node('option', String(value));
+        option.value = String(value);
+        depth.appendChild(option);
+    });
+
+    depth.value = '1';
+
+    toolbar.appendChild(node('span', 'Depth'));
+    toolbar.appendChild(depth);
+
+    const filters = new Map();
+
+    Object.keys(colors).forEach(kind => {
+        const label = node('label');
+        const input = node('input');
+
+        input.type = 'checkbox';
+        input.checked = true;
+
+        label.appendChild(input);
+
+        const text = node('span', kind);
+        text.style.color = colors[kind];
+
+        label.appendChild(text);
+        toolbar.appendChild(label);
+
+        filters.set(kind, input);
+    });
+
+    const indexedOnly = node('input');
+    indexedOnly.type = 'checkbox';
+
+    const indexedLabel = node('label');
+    indexedLabel.appendChild(indexedOnly);
+    indexedLabel.appendChild(
+        node('span', 'Indexed symbols only')
+    );
+
+    toolbar.appendChild(indexedLabel);
+
+    const back = node('button', 'Back');
+    const close = node('button', 'Close');
+
+    toolbar.appendChild(back);
+    toolbar.appendChild(close);
+
+    const content = node('div', '', 'dep-content');
+    const canvas = node('div', '', 'dep-canvas');
+    const sidebar = node('div', '', 'dep-sidebar');
+    const status = node('div', '', 'dep-status');
+
+    content.appendChild(canvas);
+    content.appendChild(sidebar);
+
+    overlay.appendChild(toolbar);
+    overlay.appendChild(content);
+    overlay.appendChild(status);
+
+    document.body.appendChild(overlay);
+
+    const NS = 'http://www.w3.org/2000/svg';
+
+    function svgElement(tag, attributes = {}) {
+        const element = document.createElementNS(NS, tag);
+
+        Object.entries(attributes).forEach(([key, value]) => {
+            element.setAttribute(key, String(value));
+        });
+
+        return element;
+    }
+
+    let rootId = null;
+    let history = [];
+
+    const NODE_LIMIT = 100;
+
+    function permitted(edge) {
+        if (!filters.get(edge.kind)?.checked)
+            return false;
+
+        if (indexedOnly.checked) {
+            return [edge.from, edge.to].every(id =>
+                symbols.get(id)?.declarations.length
+            );
+        }
+
+        return true;
+    }
+
+    function neighborhood(root, maxDepth) {
+        const distances = new Map([[root, 0]]);
+        const queue = [root];
+
+        let truncated = false;
+
+        for (let i = 0; i < queue.length; i++) {
+            const id = queue[i];
+            const distance = distances.get(id);
+
+            if (distance >= maxDepth) continue;
+
+            for (const edge of adjacency.get(id) || []) {
+                if (!permitted(edge)) continue;
+
+                const other = edge.from === id
+                    ? edge.to
+                    : edge.from;
+
+                if (distances.has(other)) continue;
+
+                if (distances.size >= NODE_LIMIT) {
+                    truncated = true;
+                    continue;
+                }
+
+                distances.set(other, distance + 1);
+                queue.push(other);
+            }
+        }
+
+        const candidateEdges = new Set();
+
+        distances.forEach((distance, id) => {
+            for (const edge of adjacency.get(id) || []) {
+                candidateEdges.add(edge);
+            }
+        });
+
+        const visibleEdges = [...candidateEdges].filter(e =>
+            permitted(e) &&
+            distances.has(e.from) &&
+            distances.has(e.to)
+        );
+
+        return {
+            distances,
+            edges: visibleEdges,
+            truncated
+        };
+    }
+
+    function navigate(file, line) {
+        overlay.hidden = true;
+        showSource(file, line);
+    }
+
+    function selectRoot(id, remember = true) {
+        if (!symbols.has(id)) return;
+
+        if (remember && rootId && rootId !== id) {
+            history.push(rootId);
+        }
+
+        rootId = id;
+        draw();
+    }
+
+    function shortName(symbol) {
+        const declaration = symbol.declarations[0];
+
+        if (declaration && declaration.Name) {
+            return declaration.Name +
+                (symbol.kind === 'Method' ? '()' : '');
+        }
+
+        const name = symbol.name || '(Unknown)';
+        const paren = name.indexOf('(');
+
+        if (paren >= 0) {
+            const prefix = name.slice(0, paren);
+            return prefix.split('.').pop() + '()';
+        }
+
+        return name.split('.').pop();
+    }
+
+    function showDetails(graph) {
+        sidebar.replaceChildren();
+
+        const symbol = symbols.get(rootId);
+
+        sidebar.appendChild(
+            node('h2', 'Selected symbol')
+        );
+
+        sidebar.appendChild(
+            node('p', symbol.name)
+        );
+
+        sidebar.appendChild(
+            node('p', symbol.kind, 'muted')
+        );
+
+        symbol.declarations.forEach(d => {
+            const button = node(
+                'button',
+                `${d.File}:${d.StartLine}`
+            );
+
+            button.onclick = () =>
+                navigate(d.File, d.StartLine);
+
+            sidebar.appendChild(button);
+        });
+
+        const relationships = graph.edges.filter(e =>
+            e.from === rootId || e.to === rootId
+        );
+
+        sidebar.appendChild(
+            node('h2',
+                `Direct relationships (${relationships.length})`)
+        );
+
+        relationships.forEach(edge => {
+            const other = edge.from === rootId
+                ? edge.to
+                : edge.from;
+
+            const direction = edge.from === rootId
+                ? 'Outgoing'
+                : 'Incoming';
+
+            const details = node('details');
+
+            const heading = node(
+                'summary',
+                `${direction} ${edge.kind}: ${shortName(symbols.get(other))} (${edge.sites.length})`
+            );
+
+            heading.style.color = colors[edge.kind];
+
+            details.appendChild(heading);
+
+            const target = node(
+                'button',
+                symbols.get(other)?.name || other
+            );
+
+            target.onclick = () => selectRoot(other);
+
+            details.appendChild(target);
+
+            edge.sites.forEach(site => {
+                const location = node(
+                    'button',
+                    `${site.File}:${site.Line}:${site.Column}`
+                );
+
+                location.onclick = () =>
+                    navigate(site.File, site.Line);
+
+                details.appendChild(location);
+            });
+
+            sidebar.appendChild(details);
+        });
+    }
+
+    function draw() {
+        if (!rootId) return;
+
+        canvas.replaceChildren();
+
+        const graph = neighborhood(
+            rootId,
+            Number(depth.value)
+        );
+
+        const levels = new Map();
+        const directions = new Map([[rootId, 0]]);
+
+        for (const edge of graph.edges) {
+            if (edge.from === rootId &&
+                edge.to !== rootId) {
+                directions.set(edge.to, 1);
+            }
+        }
+
+        for (const edge of graph.edges) {
+            if (edge.to === rootId &&
+                edge.from !== rootId &&
+                !directions.has(edge.from)) {
+                directions.set(edge.from, -1);
+            }
+        }
+
+        const ordered = [...graph.distances.entries()]
+            .sort((a, b) => a[1] - b[1]);
+
+        for (const [id, distance] of ordered) {
+            if (directions.has(id)) continue;
+
+            const parentEdge = (adjacency.get(id) || [])
+                .find(edge => {
+                    if (!permitted(edge)) return false;
+
+                    const other = edge.from === id
+                        ? edge.to
+                        : edge.from;
+
+                    return graph.distances.get(other)
+                        === distance - 1 &&
+                        directions.has(other);
+                });
+
+            if (parentEdge) {
+                const parent = parentEdge.from === id
+                    ? parentEdge.to
+                    : parentEdge.from;
+
+                directions.set(
+                    id,
+                    directions.get(parent) || 1
+                );
+            } else {
+                directions.set(id, 1);
+            }
+        }
+
+        graph.distances.forEach((distance, id) => {
+            const level = id === rootId
+                ? 0
+                : distance * (directions.get(id) || 1);
+
+            if (!levels.has(level))
+                levels.set(level, []);
+
+            levels.get(level).push(id);
+        });
+
+        const minLevel = Math.min(...levels.keys());
+        const maxLevel = Math.max(...levels.keys());
+
+        const width = Math.max(
+            900,
+            (maxLevel - minLevel + 1) * 300 + 80
+        );
+
+        const height = Math.max(
+            500,
+            ...[...levels.values()].map(
+                level => level.length * 75 + 100
+            )
+        );
+
+        const svg = svgElement('svg', {
+            width,
+            height,
+            viewBox: `0 0 ${width} ${height}`
+        });
+
+        const defs = svgElement('defs');
+
+        Object.entries(colors).forEach(([kind, color]) => {
+            const marker = svgElement('marker', {
+                id: `dep-arrow-${kind}`,
+                markerWidth: 8,
+                markerHeight: 8,
+                refX: 7,
+                refY: 4,
+                orient: 'auto'
+            });
+
+            marker.appendChild(
+                svgElement('path', {
+                    d: 'M0 0 L8 4 L0 8 Z',
+                    fill: color
+                })
+            );
+
+            defs.appendChild(marker);
+        });
+
+        svg.appendChild(defs);
+
+        const positions = new Map();
+
+        levels.forEach((ids, level) => {
+            ids.forEach((id, index) => {
+                positions.set(id, {
+                    x: width / 2 + (level - (minLevel + maxLevel) / 2) * 300,
+                    y: (height / (ids.length + 1)) *
+                        (index + 1)
+                });
+            });
+        });
+
+        graph.edges.forEach(edge => {
+            const a = positions.get(edge.from);
+            const b = positions.get(edge.to);
+
+            let path;
+
+            if (edge.from === edge.to) {
+                path = `M${a.x + 70},${a.y - 23}
+                        C${a.x + 160},${a.y - 85}
+                         ${a.x + 160},${a.y + 85}
+                         ${a.x + 70},${a.y + 23}`;
+            } else {
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+
+                const scale = Math.max(
+                    Math.abs(dx) / 110,
+                    Math.abs(dy) / 25
+                );
+
+                const sx = a.x + dx / scale;
+                const sy = a.y + dy / scale;
+                const tx = b.x - dx / scale;
+                const ty = b.y - dy / scale;
+
+                const bend = Object.keys(colors)
+                    .indexOf(edge.kind) * 12 - 30;
+
+                path = `M${sx},${sy}
+                        Q${(sx + tx) / 2 + bend},
+                         ${(sy + ty) / 2 - bend}
+                         ${tx},${ty}`;
+            }
+
+            const line = svgElement('path', {
+                d: path,
+                stroke: colors[edge.kind],
+                'stroke-width': 1.5,
+                'marker-end': `url(#dep-arrow-${edge.kind})`,
+                class: 'dep-edge'
+            });
+
+            const title = svgElement('title');
+            title.textContent =
+                `${edge.kind}: ${edge.sites.length} sites`;
+
+            line.appendChild(title);
+            svg.appendChild(line);
+        });
+
+        positions.forEach((position, id) => {
+            const symbol = symbols.get(id);
+
+            const group = svgElement('g', {
+                class: 'dep-node',
+                transform:
+                    `translate(${position.x},${position.y})`
+            });
+
+            const rectangle = svgElement('rect', {
+                x: -110,
+                y: -25,
+                width: 220,
+                height: 50,
+                rx: 6,
+                fill: id === rootId
+                    ? '#263e5c'
+                    : '#252525',
+                stroke: id === rootId
+                    ? '#80aef0'
+                    : symbol.declarations.length
+                        ? '#666'
+                        : '#444',
+                'stroke-width': id === rootId ? 2 : 1
+            });
+
+            group.appendChild(rectangle);
+
+            const label = svgElement('text', {
+                x: 0,
+                y: -3,
+                'text-anchor': 'middle',
+                'font-size': 11,
+                fill: '#eee'
+            });
+
+            const name = shortName(symbol);
+
+            label.textContent = name.length > 32
+                ? name.slice(0, 29) + '...'
+                : name;
+
+            group.appendChild(label);
+
+            const kind = svgElement('text', {
+                x: 0,
+                y: 14,
+                'text-anchor': 'middle',
+                'font-size': 10,
+                fill: '#aaa'
+            });
+
+            kind.textContent = symbol.kind;
+            group.appendChild(kind);
+
+            const title = svgElement('title');
+            title.textContent = symbol.name;
+            group.appendChild(title);
+
+            group.addEventListener('click', () =>
+                selectRoot(id)
+            );
+
+            svg.appendChild(group);
+        });
+
+        canvas.appendChild(svg);
+        attachViewport(svg, width, height);
+
+        status.textContent =
+            `${graph.distances.size} visible symbols | ` +
+            `${graph.edges.length} relationships | ` +
+            `${graph.edges.reduce(
+                (n, e) => n + e.sites.length, 0
+            )} source sites` +
+            (graph.truncated
+                ? ` | Limited to ${NODE_LIMIT} symbols`
+                : '');
+
+        back.disabled = !history.length;
+
+        showDetails(graph);
+    }
+
+    const viewControls = node(
+        'div', '', 'dep-view-controls'
+    );
+
+    const zoomOut = node('button', '-');
+    const zoomIn = node('button', '+');
+    const fitView = node('button', 'Fit');
+    const resetView = node('button', 'Reset');
+
+    const zoomLabel = node(
+        'span', '100%', 'dep-zoom-label'
+    );
+
+    [
+        zoomOut,
+        zoomLabel,
+        zoomIn,
+        fitView,
+        resetView
+    ].forEach(control => {
+        viewControls.appendChild(control);
+    });
+
+    toolbar.appendChild(viewControls);
+
+    let viewport = null;
+    let originalViewport = null;
+    let fittedViewport = null;
+    let activeSvg = null;
+    let drag = null;
+
+    function applyViewport() {
+        if (!activeSvg || !viewport) return;
+
+        activeSvg.setAttribute(
+            'viewBox',
+            `${viewport.x} ${viewport.y} ` +
+            `${viewport.w} ${viewport.h}`
+        );
+
+        zoomLabel.textContent =
+            Math.round(
+                fittedViewport.w / viewport.w * 100
+            ) + '%';
+    }
+
+    function attachViewport(svg, width, height) {
+        activeSvg = svg;
+
+        originalViewport = {
+            x: 0,
+            y: 0,
+            w: width,
+            h: height
+        };
+
+        fitGraph();
+    }
+
+    function fitGraph() {
+        if (!originalViewport) return;
+
+        const bounds = canvas.getBoundingClientRect();
+
+        if (!bounds.width || !bounds.height) return;
+
+        const ratio = bounds.width / bounds.height;
+
+        let w = originalViewport.w;
+        let h = originalViewport.h;
+
+        if (w / h > ratio) {
+            h = w / ratio;
+        } else {
+            w = h * ratio;
+        }
+
+        fittedViewport = {
+            x: (originalViewport.w - w) / 2,
+            y: (originalViewport.h - h) / 2,
+            w,
+            h
+        };
+
+        viewport = {...fittedViewport};
+        applyViewport();
+    }
+
+    function zoom(factor, clientX, clientY) {
+        if (!viewport || !activeSvg) return;
+
+        const bounds = canvas.getBoundingClientRect();
+
+        const px = clientX == null
+            ? 0.5
+            : (clientX - bounds.left) / bounds.width;
+
+        const py = clientY == null
+            ? 0.5
+            : (clientY - bounds.top) / bounds.height;
+
+        const current =
+            fittedViewport.w / viewport.w;
+
+        const next = Math.max(
+            0.1,
+            Math.min(8, current * factor)
+        );
+
+        const w = fittedViewport.w / next;
+        const h = fittedViewport.h / next;
+
+        viewport = {
+            x: viewport.x + (viewport.w - w) * px,
+            y: viewport.y + (viewport.h - h) * py,
+            w,
+            h
+        };
+
+        applyViewport();
+    }
+
+    canvas.addEventListener('wheel', event => {
+        event.preventDefault();
+
+        zoom(
+            Math.exp(-event.deltaY * 0.0015),
+            event.clientX,
+            event.clientY
+        );
+    }, {passive: false});
+
+    canvas.addEventListener('pointerdown', event => {
+        if (event.button !== 0 ||
+            event.target.closest('.dep-node') ||
+            !viewport) return;
+
+        drag = {
+            x: event.clientX,
+            y: event.clientY,
+            vx: viewport.x,
+            vy: viewport.y
+        };
+
+        canvas.setPointerCapture(event.pointerId);
+        canvas.classList.add('panning');
+    });
+
+    canvas.addEventListener('pointermove', event => {
+        if (!drag || !viewport) return;
+
+        const bounds = canvas.getBoundingClientRect();
+
+        viewport.x = drag.vx -
+            (event.clientX - drag.x) *
+            viewport.w / bounds.width;
+
+        viewport.y = drag.vy -
+            (event.clientY - drag.y) *
+            viewport.h / bounds.height;
+
+        applyViewport();
+    });
+
+    function stopPan() {
+        drag = null;
+        canvas.classList.remove('panning');
+    }
+
+    canvas.addEventListener('pointerup', stopPan);
+    canvas.addEventListener('pointercancel', stopPan);
+    canvas.addEventListener('lostpointercapture', stopPan);
+
+    zoomIn.onclick = () => zoom(1.25);
+    zoomOut.onclick = () => zoom(0.8);
+    fitView.onclick = fitGraph;
+
+    resetView.onclick = () => {
+        if (!originalViewport) return;
+
+        const bounds = canvas.getBoundingClientRect();
+
+        viewport = {
+            x: (originalViewport.w - bounds.width) / 2,
+            y: (originalViewport.h - bounds.height) / 2,
+            w: bounds.width,
+            h: bounds.height
+        };
+
+        applyViewport();
+    };
+
+    depth.onchange = draw;
+    indexedOnly.onchange = draw;
+
+    filters.forEach(input => {
+        input.onchange = draw;
+    });
+
+    close.onclick = () => {
+        overlay.hidden = true;
+    };
+
+    back.onclick = () => {
+        if (history.length) {
+            selectRoot(history.pop(), false);
+        }
+    };
+
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !overlay.hidden) {
+            overlay.hidden = true;
+        }
+    });
+
+    const previousInspect = inspect;
+
+    inspect = function(d, item) {
+        previousInspect(d, item);
+
+        if (!symbols.has(d.SymbolId)) return;
+
+        const button = node(
+            'button',
+            'Open dependency explorer'
+        );
+
+        button.style.margin = '10px 0';
+        button.style.width = '100%';
+
+        button.onclick = () => {
+            history = [];
+            rootId = d.SymbolId;
+            overlay.hidden = false;
+            draw();
+        };
+
+        el('details').prepend(button);
+    };
+
+    console.info('Dependency explorer v0.7', {
+        symbols: symbols.size,
+        relationships: edges.size
+    });
+
+    render();
+})();
+</script>
+<script id="performance-v091">
+(() => {
+    let searchTimer = null;
+
+    el('search').oninput = () => {
+        clearTimeout(searchTimer);
+
+        searchTimer = setTimeout(() => {
+            render();
+        }, 100);
+    };
+
+    const sameItems = (a, b) =>
+        a.length === b.length &&
+        a.every((item, i) => item === b[i]);
+
+    function verifyIndexes() {
+        const ids = [
+            ...new Set([
+                ...declarations.map(d => d.SymbolId),
+                ...references.map(r => r.TargetSymbolId)
+            ])
+        ];
+
+        const files = [
+            ...new Set(declarations.map(d => d.File))
+        ];
+
+        let referenceMismatches = 0;
+        let fileMismatches = 0;
+
+        for (const id of ids) {
+            const expected = references.filter(
+                r => r.TargetSymbolId === id
+            );
+
+            const actual = getIndexedReferences(id);
+
+            if (!sameItems(expected, actual)) {
+                referenceMismatches++;
+            }
+        }
+
+        for (const file of files) {
+            const expected = declarations.filter(
+                d => d.File === file
+            );
+
+            const actual = getIndexedDeclarations(file);
+
+            if (!sameItems(expected, actual)) {
+                fileMismatches++;
+            }
+        }
+
+        return {
+            symbolsTested: ids.length,
+            filesTested: files.length,
+            referenceMismatches,
+            fileMismatches,
+            passed:
+                referenceMismatches === 0 &&
+                fileMismatches === 0
+        };
+    }
+
+    function benchmarkLookups(rounds = 10) {
+        const ids = [
+            ...new Set(
+                declarations.map(d => d.SymbolId)
+            )
+        ];
+
+        const samples = [];
+        let checksum = 0;
+
+        // Build index before measuring warm lookups.
+        getIndexedReferences(ids[0]);
+
+        function measure(indexed) {
+            const started = performance.now();
+
+            for (let round = 0; round < rounds; round++) {
+                for (const id of ids) {
+                    const result = indexed
+                        ? getIndexedReferences(id)
+                        : references.filter(
+                            r => r.TargetSymbolId === id
+                        );
+
+                    checksum += result.length;
+                }
+            }
+
+            return performance.now() - started;
+        }
+
+        // Warm both implementations.
+        measure(false);
+        measure(true);
+
+        for (let i = 0; i < 5; i++) {
+            let scanMs;
+            let indexMs;
+
+            if (i % 2 === 0) {
+                scanMs = measure(false);
+                indexMs = measure(true);
+            } else {
+                indexMs = measure(true);
+                scanMs = measure(false);
+            }
+
+            samples.push({scanMs, indexMs});
+        }
+
+        const median = values =>
+            [...values].sort((a, b) => a - b)[2];
+
+        const scanMedian = median(
+            samples.map(s => s.scanMs)
+        );
+
+        const indexMedian = median(
+            samples.map(s => s.indexMs)
+        );
+
+        return {
+            symbols: ids.length,
+            lookupsPerSample: ids.length * rounds,
+            samples,
+            scanMedianMs: scanMedian,
+            indexMedianMs: indexMedian,
+            speedup: indexMedian > 0
+                ? scanMedian / indexMedian
+                : null,
+            checksum
+        };
+    }
+
+    window.SourceBrowserPerformance = {
+        verify: verifyIndexes,
+        benchmark: benchmarkLookups
+    };
+
+    console.info(
+        'Source Browser v0.9.1 performance indexes installed.'
+    );
+})();
+</script>
+</body>
+</html>

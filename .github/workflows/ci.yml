@@ -1,0 +1,35 @@
+name: Windows build and regression
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build analyzer
+        run: dotnet build Analyzer/SemanticLens.Analyzer.csproj -c Release
+      - name: Build launcher
+        run: dotnet build Launcher/SemanticLens.Launcher.csproj -c Release
+      - name: Regression suite
+        shell: pwsh
+        run: ./Analyzer/Test-Analyzer.ps1
+      - name: Example analysis
+        shell: pwsh
+        run: |
+          dotnet restore ./examples/Demo/Demo.csproj
+          if ($LASTEXITCODE -ne 0) { throw 'Example restore failed' }
+          ./Analyzer/Analyze.ps1 -Project ./examples/Demo/Demo.csproj -SkipBuild
+      - name: Check tracked files unchanged
+        shell: pwsh
+        run: |
+          $changes = git status --porcelain
+          if ($changes) { throw "Unexpected repository changes: $changes" }
