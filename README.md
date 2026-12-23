@@ -1,3 +1,8 @@
+[![Build and regression](https://github.com/Context-Reviewer/SemanticLens/actions/workflows/ci.yml/badge.svg)](https://github.com/Context-Reviewer/SemanticLens/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![.NET](https://img.shields.io/badge/.NET-10-512BD4)
+![Platform](https://img.shields.io/badge/Platform-Windows-0078D4)
+
 # SemanticLens
 
 **See how your code connects.**
