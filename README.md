@@ -19,6 +19,30 @@ SemanticLens is a local, compiler-aware C# source exploration toolkit built on M
 - Syntax-highlighted source snapshots, folding and navigation history.
 - Automated regression tests and repeatable performance benchmarks.
 
+## Screenshots
+
+### Semantic source browser
+
+Explore declarations, references, method calls and variable
+accesses alongside syntax-highlighted source code.
+
+![SemanticLens source browser](Assets/Screenshots/source-browser.png)
+
+### Interactive dependency explorer
+
+Visualize incoming and outgoing symbol relationships,
+with adjustable traversal depth and relationship filters.
+
+![SemanticLens dependency explorer](Assets/Screenshots/dependency-graph.png)
+
+### Windows desktop launcher
+
+Analyze projects, run regression tests, benchmark performance
+and access generated reports from a dedicated desktop interface.
+
+![SemanticLens desktop launcher](Assets/Screenshots/launcher.png)
+
+
 ## Quick start
 
 Requirements: Windows, .NET 10 SDK, PowerShell 7 (`pwsh`), and a modern browser. Target projects must be loadable by MSBuild with their required SDKs and dependencies installed. Git is needed for cloning, not for analysis.
