@@ -51,6 +51,8 @@ static async Task AnalyzeAsync(string[] args)
         foreach (var node in root.DescendantNodes())
         {
             if (node is not (
+                ParameterSyntax or
+                TypeParameterSyntax or
                 BaseTypeDeclarationSyntax or
                 DelegateDeclarationSyntax or
                 BaseMethodDeclarationSyntax or
@@ -63,27 +65,25 @@ static async Task AnalyzeAsync(string[] args)
                 LocalFunctionStatementSyntax))
                 continue;
 
-            var symbol = model.GetDeclaredSymbol(node);
-
-            if (symbol == null)
-                continue;
-
             var location = node.GetLocation().GetLineSpan();
 
-            declarations.Add(new Declaration(
-                symbol.Kind.ToString(),
-                symbol.Name,
-                symbol.ToDisplayString(
-                    SymbolDisplayFormat.CSharpErrorMessageFormat),
-                symbol.ContainingType?.ToDisplayString() ?? "",
-                Path.GetRelativePath(
-                    sourceRoot,
-                    document.FilePath ?? document.Name),
-                location.StartLinePosition.Line + 1,
-                location.EndLinePosition.Line + 1,
-                SymbolIdentity.GetId(symbol),
-                SymbolIdentity.GetId(symbol.ContainingSymbol)
-            ));
+            foreach (var symbol in GetDeclaredSymbols(model, node))
+            {
+                declarations.Add(new Declaration(
+                    symbol.Kind.ToString(),
+                    symbol.Name,
+                    symbol.ToDisplayString(
+                        SymbolDisplayFormat.CSharpErrorMessageFormat),
+                    symbol.ContainingType?.ToDisplayString() ?? "",
+                    Path.GetRelativePath(
+                        sourceRoot,
+                        document.FilePath ?? document.Name),
+                    location.StartLinePosition.Line + 1,
+                    location.EndLinePosition.Line + 1,
+                    SymbolIdentity.GetId(symbol),
+                    SymbolIdentity.GetId(symbol.ContainingSymbol)
+                ));
+            }
         }
     }
 
@@ -177,6 +177,45 @@ static async Task AnalyzeAsync(string[] args)
 
     Environment.ExitCode = errors > 0 ? 2 : 0;
 }
+
+static IEnumerable<ISymbol> GetDeclaredSymbols(
+    SemanticModel model,
+    SyntaxNode node)
+{
+    var symbol = model.GetDeclaredSymbol(node);
+
+    if (symbol != null)
+        yield return symbol;
+
+    // A primary constructor shares its syntax with the type.
+    if (node is TypeDeclarationSyntax { ParameterList: not null } &&
+        symbol is INamedTypeSymbol type)
+    {
+        foreach (var constructor in type.InstanceConstructors)
+        {
+            if (IsDeclaredBy(constructor, node))
+                yield return constructor;
+        }
+    }
+
+    // A positional record parameter can also declare a property.
+    if (node is ParameterSyntax &&
+        symbol is IParameterSymbol { ContainingType.IsRecord: true } parameter)
+    {
+        foreach (var property in parameter.ContainingType
+            .GetMembers(parameter.Name)
+            .OfType<IPropertySymbol>())
+        {
+            if (IsDeclaredBy(property, node))
+                yield return property;
+        }
+    }
+}
+
+static bool IsDeclaredBy(ISymbol symbol, SyntaxNode node) =>
+    symbol.DeclaringSyntaxReferences.Any(x =>
+        x.SyntaxTree == node.SyntaxTree &&
+        x.Span == node.Span);
 
 record Declaration(
     string Kind,

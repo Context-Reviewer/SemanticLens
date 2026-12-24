@@ -889,8 +889,8 @@ render = function() {
         (!kind || d.Kind === kind) &&
         (!file || d.File === file) &&
         (localsToggle.checked ||
-            d.Kind !== 'Local' ||
-            kind === 'Local' ||
+            !['Local', 'Parameter', 'TypeParameter'].includes(d.Kind) ||
+            kind === d.Kind ||
             query.length > 0) &&
         [d.Name, d.Signature, d.File, d.ContainingType]
             .join(' ').toLowerCase().includes(query)
