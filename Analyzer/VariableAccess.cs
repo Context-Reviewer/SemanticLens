@@ -64,6 +64,28 @@ internal static class VariableAccess
                 ? "RefAssignment"
                 : "Write";
 
+        if (parent is IEventAssignmentOperation eventAssignment &&
+            ReferenceEquals(eventAssignment.EventReference, current))
+            return eventAssignment.Adds
+                ? "EventSubscribe"
+                : "EventUnsubscribe";
+
+        // The array reference is read; only its contents are mutated.
+        if (parent is IArrayElementReferenceOperation element &&
+            ReferenceEquals(element.ArrayReference, current))
+        {
+            return Classify(element) switch
+            {
+                "Write" or "OutArgument" or "ElementWrite" =>
+                    "ElementWrite",
+                "ReadWrite" or "ReadConditionalWrite" or
+                    "ElementReadWrite" => "ElementReadWrite",
+                "RefArgument" or "ElementRefArgument" =>
+                    "ElementRefArgument",
+                _ => "Read"
+            };
+        }
+
         if (parent is INameOfOperation)
             return "NameOnly";
 
@@ -86,6 +108,9 @@ internal static class VariableAccess
 
             IPropertyReferenceOperation property =>
                 property.Property,
+
+            IEventReferenceOperation @event =>
+                @event.Event,
 
             _ => null
         };

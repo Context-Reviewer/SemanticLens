@@ -1507,7 +1507,8 @@ inspect = function(d, item) {
         'Local',
         'Field',
         'Parameter',
-        'Property'
+        'Property',
+        'Event'
     ];
 
     if (!supported.includes(d.Kind)) return;
@@ -1693,10 +1694,15 @@ render();
 
             case 'ReadWrite':
             case 'ReadConditionalWrite':
+            case 'ElementWrite':
+            case 'ElementReadWrite':
+            case 'EventSubscribe':
+            case 'EventUnsubscribe':
                 return 'ReadWrite';
 
             case 'RefArgument':
             case 'RefAssignment':
+            case 'ElementRefArgument':
                 return 'Reference';
 
             default:
