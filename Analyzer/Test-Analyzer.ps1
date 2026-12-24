@@ -643,7 +643,7 @@ finally {
         Where-Object Passed -eq $false).Count
 
     $summary = [ordered]@{
-        Version = '1.0.0-rc4'
+        Version = '1.1.0'
         Status = $(if ($failed -eq 0) {'PASS'} else {'FAIL'})
         Total = $results.Count
         Passed = $passed

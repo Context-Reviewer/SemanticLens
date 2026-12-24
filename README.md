@@ -15,8 +15,11 @@ SemanticLens is a local, compiler-aware C# source exploration toolkit built on M
 ## Features
 
 - Searchable declaration and reference indexes with semantic symbol identities.
-- Incoming and outgoing method calls, including overload resolution and recursion.
-- Variable access classification and interactive dependency graphs.
+- Incoming and outgoing calls, including constructors, operators, conversions, overload resolution and recursion.
+- Variable access classification, including event subscriptions, array element mutations and iteration variables.
+- Interface implementation, override and possible dispatch-target relationships.
+- Interactive dependency graphs with qualified labels, aggregated edges and independent relationship filters.
+- Semantic identities for parameters, type parameters, anonymous functions and local declarations.
 - Syntax-highlighted source snapshots, folding and navigation history.
 - Automated regression tests and repeatable performance benchmarks.
 
@@ -67,15 +70,17 @@ Reports are written to `Analyzer/Reports/`. See the [user guide](docs/USER-GUIDE
 
 ## Validation
 
-The independent rebranded build passed 45 regression checks and 84 pipeline checks across two fixture runs and one self-analysis run. The four semantic JSON reports were byte-identical across repeated fixture runs. These are controlled tests, not a guarantee of correctness for every C# project.
+SemanticLens v1.1.0 passed 188 automated assertions: 66 analyzer regression checks, 97 semantic completeness checks and 25 browser behavior checks. Local validation also passed 124 pipeline checks. All five semantic JSON reports were byte-identical across repeated regression fixture runs. Windows GitHub Actions validation passed. These are controlled tests, not a guarantee of correctness for every C# project.
 
 ```powershell
 .\Analyzer\Test-Analyzer.ps1
+.\Analyzer\Test-Completeness.ps1
+.\Analyzer\Test-Browser.ps1
 ```
 
 ## Scope and privacy
 
-SemanticLens is a static source analyzer, not a debugger or decompiler. It does not establish actual runtime execution paths or values. Reflection, dynamic dispatch and indirect mutations may be incomplete. Projects with compiler errors or workspace diagnostics fail pipeline validation.
+SemanticLens is a static source analyzer, not a debugger or decompiler. It does not establish actual runtime execution paths or values. Possible dispatch targets represent statically inferred candidates, not observed runtime calls. Reflection, dynamic invocation, indirect mutations and interprocedural effects may be incomplete. Analysis currently accepts individual C# project files; unified solution-wide analysis is not yet supported. Projects with compiler errors or workspace diagnostics fail pipeline validation.
 
 Analyze only trusted projects: MSBuild project evaluation and restore are not sandboxed. Reports embed source text, symbol information and paths; do not publish them without review. The launcher stores recent project paths locally. Run only one operation against a given analyzer installation at a time.
 

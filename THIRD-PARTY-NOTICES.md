@@ -34,7 +34,7 @@ All listed packages declare MIT licenses.
 
 ## Distribution
 
-SemanticLens v1.0.0 is distributed as source code. Dependencies are
+SemanticLens is distributed as source code. Dependencies are
 restored through NuGet.
 
 The launcher uses the .NET Windows Desktop framework and has no
