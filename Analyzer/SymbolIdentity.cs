@@ -18,8 +18,16 @@ internal static class SymbolIdentity
             symbol.ContainingAssembly?.Identity.ToString()
             ?? "";
 
+        // Documentation IDs are not unique for functions declared in a body
+        // or for type parameters.
         string? documentationId =
-            symbol.GetDocumentationCommentId();
+            symbol is ITypeParameterSymbol or IMethodSymbol
+            {
+                MethodKind: MethodKind.AnonymousFunction or
+                    MethodKind.LocalFunction
+            }
+                ? null
+                : symbol.GetDocumentationCommentId();
 
         string identity;
 

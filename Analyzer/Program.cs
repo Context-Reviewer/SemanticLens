@@ -2,6 +2,7 @@ using Microsoft.Build.Locator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.MSBuild;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 using System.Text.Json;
 
 MSBuildLocator.RegisterDefaults();
@@ -51,6 +52,7 @@ static async Task AnalyzeAsync(string[] args)
         foreach (var node in root.DescendantNodes())
         {
             if (node is not (
+                AnonymousFunctionExpressionSyntax or
                 ParameterSyntax or
                 TypeParameterSyntax or
                 BaseTypeDeclarationSyntax or
@@ -71,9 +73,13 @@ static async Task AnalyzeAsync(string[] args)
             {
                 declarations.Add(new Declaration(
                     symbol.Kind.ToString(),
-                    symbol.Name,
-                    symbol.ToDisplayString(
-                        SymbolDisplayFormat.CSharpErrorMessageFormat),
+                    symbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction }
+                        ? $"Lambda at {location.StartLinePosition.Line + 1}:{location.StartLinePosition.Character + 1}"
+                        : symbol.Name,
+                    symbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction }
+                        ? $"Anonymous function at {location.StartLinePosition.Line + 1}:{location.StartLinePosition.Character + 1}"
+                        : symbol.ToDisplayString(
+                            SymbolDisplayFormat.CSharpErrorMessageFormat),
                     symbol.ContainingType?.ToDisplayString() ?? "",
                     Path.GetRelativePath(
                         sourceRoot,
@@ -81,7 +87,8 @@ static async Task AnalyzeAsync(string[] args)
                     location.StartLinePosition.Line + 1,
                     location.EndLinePosition.Line + 1,
                     SymbolIdentity.GetId(symbol),
-                    SymbolIdentity.GetId(symbol.ContainingSymbol)
+                    SymbolIdentity.GetId(GetDeclaredContainer(symbol)),
+                    (symbol as IMethodSymbol)?.MethodKind.ToString()
                 ));
             }
         }
@@ -182,6 +189,13 @@ static IEnumerable<ISymbol> GetDeclaredSymbols(
     SemanticModel model,
     SyntaxNode node)
 {
+    if (node is AnonymousFunctionExpressionSyntax)
+    {
+        if (model.GetOperation(node) is IAnonymousFunctionOperation anonymous)
+            yield return anonymous.Symbol;
+        yield break;
+    }
+
     var symbol = model.GetDeclaredSymbol(node);
 
     if (symbol != null)
@@ -212,6 +226,15 @@ static IEnumerable<ISymbol> GetDeclaredSymbols(
     }
 }
 
+// Accessors and backing fields are not declarations; their property is.
+static ISymbol? GetDeclaredContainer(ISymbol symbol) =>
+    symbol.ContainingSymbol switch
+    {
+        IMethodSymbol { AssociatedSymbol: { } owner } => owner,
+        IFieldSymbol { AssociatedSymbol: { } owner } => owner,
+        var container => container
+    };
+
 static bool IsDeclaredBy(ISymbol symbol, SyntaxNode node) =>
     symbol.DeclaringSyntaxReferences.Any(x =>
         x.SyntaxTree == node.SyntaxTree &&
@@ -224,4 +247,4 @@ record Declaration(
     string ContainingType,
     string File,
     int StartLine,
-    int EndLine, string SymbolId, string ContainingSymbolId);
+    int EndLine, string SymbolId, string ContainingSymbolId, string? MethodKind);

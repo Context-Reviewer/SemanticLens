@@ -93,6 +93,32 @@ Test-Access 'Array element passed by ref' 1 'ref grid[1]' 'grid' 'ElementRefArgu
 Test-Access 'Deconstruction into elements' 2 '(grid[0], grid[1]) =' 'grid' 'ElementWrite'
 Test-Access 'Array reference write' 1 'grid = [];' 'grid' 'Write'
 
+# Anonymous functions: lexical ownership is separate from calls.
+$outer = @($declarations | Where-Object Name -eq 'Outer')
+$sink = @($declarations | Where-Object Name -eq 'Sink')
+$anonymous = @($declarations | Where-Object {
+    $_.MethodKind -eq 'AnonymousFunction' -and $_.ContainingType -like '*AnonymousCases' })
+Test-Count 'Anonymous declarations' 6 $anonymous
+Test-Count 'Distinct anonymous identities' 6 @($anonymous.SymbolId | Sort-Object -Unique)
+Test-Count 'Direct lexical children' 5 @($anonymous | Where-Object ContainingSymbolId -eq $outer[0].SymbolId)
+Test-Count 'Nested lexical child' 1 @($anonymous | Where-Object ContainingSymbolId -in $anonymous.SymbolId)
+Test-Count 'Sink calls attributed to anonymous functions' 5 @($calls | Where-Object {
+    $_.TargetId -eq $sink[0].SymbolId -and $_.CallerId -in $anonymous.SymbolId })
+Test-Count 'No false direct outer-to-sink call' 0 @($calls | Where-Object {
+    $_.TargetId -eq $sink[0].SymbolId -and $_.CallerId -eq $outer[0].SymbolId })
+Test-Count 'Same-line lambdas remain distinct' 2 @($anonymous | Where-Object StartLine -eq (Find-Line 'Action pairA ='))
+Test-Count 'No synthetic containment calls' 0 @($calls | Where-Object TargetId -in $anonymous.SymbolId)
+
+# Identities: only partial declarations may share one, and this fixture has none.
+Test-Count 'No declarations share an identity' 0 @($declarations |
+    Group-Object SymbolId | Where-Object Count -gt 1)
+$properties = @($declarations | Where-Object Name -in 'Automatic', 'Computed')
+Test-Count 'Property lambdas belong to their property' 2 @($declarations | Where-Object {
+    $_.MethodKind -eq 'AnonymousFunction' -and $_.ContainingSymbolId -in $properties.SymbolId })
+$same = @($declarations | Where-Object Name -eq 'Same')
+Test-Count 'Same-named local functions keep separate callers' 2 @($calls |
+    Where-Object TargetId -in $same.SymbolId | Group-Object TargetId)
+
 Write-Host "`nTotal tests: $script:total"
 Write-Host "Failed: $script:failed"
 

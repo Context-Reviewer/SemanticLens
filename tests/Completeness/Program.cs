@@ -80,3 +80,35 @@ public static class Edges
 
     public static Number Field = 7;
 }
+
+public static class AnonymousCases
+{
+    public static void Outer()
+    {
+        Action first = () => Sink(101);
+        Action second = delegate { Sink(102); };
+        Action nested = () => { Action inner = () => Sink(103); inner(); };
+        Action pairA = () => Sink(104), pairB = () => Sink(105);
+        first(); second(); nested(); pairA(); pairB();
+    }
+
+    private static void Sink(int marker) => Console.WriteLine(marker);
+}
+
+public static class IdentityCases
+{
+    public static Action Automatic { get; } = () => Console.WriteLine(201);
+    public static Action Computed => () => Console.WriteLine(202);
+
+    public static void FirstOwner<TItem>(TItem item)
+    {
+        void Same() => Console.WriteLine(203);
+        Same();
+    }
+
+    public static void SecondOwner<TItem>(TItem item)
+    {
+        void Same() => Console.WriteLine(204);
+        Same();
+    }
+}

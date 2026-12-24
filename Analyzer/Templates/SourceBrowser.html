@@ -1609,6 +1609,7 @@ render();
 
     const colors = {
         Call: '#80aef0',
+        Contains: '#d4b875',
         Read: '#80bb91',
         Write: '#e5ad70',
         ReadWrite: '#bd9ce8',
@@ -1729,6 +1730,16 @@ render();
             accessKind(access.Access),
             access
         );
+    });
+
+    // Lexical containment is not an invocation. This runs after calls and accesses
+    // so undeclared containers, such as top-level code, are registered.
+    declarations.filter(d => d.MethodKind === 'AnonymousFunction').forEach(d => {
+        if (symbols.has(d.ContainingSymbolId)) {
+            addEdge(d.ContainingSymbolId, d.SymbolId, 'Contains', {
+                File: d.File, Line: d.StartLine, Column: 1
+            });
+        }
     });
 
     const overlay = node('div');
