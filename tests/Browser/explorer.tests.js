@@ -36,13 +36,20 @@
         const search = one('#search');
         search.value = declaration.Signature;
         search.dispatchEvent(new Event('input'));
-        await wait();
+        const deadline = Date.now() + 3000;
+        let item;
 
-        const item = all('#results .item').find(x =>
-            x.querySelector('small').textContent ===
-                `Line ${declaration.StartLine}` &&
-            x.firstChild.textContent === declaration.Name);
-        if (!item) throw new Error(`Not listed: ${signature}`);
+        do {
+            await new Promise(resolve => setTimeout(resolve, 25));
+
+            item = all('#results .item').find(x =>
+                x.querySelector('small')?.textContent ===
+                    `Line ${declaration.StartLine}` &&
+                x.firstChild?.textContent === declaration.Name);
+        } while (!item && Date.now() < deadline);
+
+        if (!item) throw new Error(
+            `Not listed after search timeout: ${signature}`);
 
         item.click();
         button('Open dependency explorer').click();
