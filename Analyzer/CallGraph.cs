@@ -17,6 +17,72 @@ internal static class CallGraph
         string Dispatch
     );
 
+    // Implicit conversions have no syntax of their own, so they are only
+    // reachable by walking whole operation trees.
+    private static IEnumerable<IOperation> GetOperationRoots(
+        SyntaxNode root,
+        SemanticModel model)
+    {
+        var seen = new HashSet<(SyntaxNode, OperationKind)>();
+
+        foreach (var node in root.DescendantNodes())
+        {
+            var operation = model.GetOperation(node);
+
+            if (operation == null)
+                continue;
+
+            while (operation.Parent != null)
+                operation = operation.Parent;
+
+            if (seen.Add((operation.Syntax, operation.Kind)))
+                yield return operation;
+        }
+    }
+
+    private static IEnumerable<IMethodSymbol> GetOperatorMethods(
+        IOperation operation)
+    {
+        IMethodSymbol?[] methods = operation switch
+        {
+            IBinaryOperation x => [x.OperatorMethod],
+            IUnaryOperation x => [x.OperatorMethod],
+            IIncrementOrDecrementOperation x => [x.OperatorMethod],
+            IConversionOperation x => [x.OperatorMethod],
+            ICompoundAssignmentOperation x =>
+            [
+                x.InConversion.MethodSymbol,
+                x.OperatorMethod,
+                x.OutConversion.MethodSymbol
+            ],
+            _ => []
+        };
+
+        return methods
+            .OfType<IMethodSymbol>()
+            .Where(x => x.MethodKind is
+                MethodKind.UserDefinedOperator or
+                MethodKind.Conversion);
+    }
+
+    private static Location GetOperatorLocation(
+        IOperation operation,
+        IMethodSymbol target)
+    {
+        if (target.MethodKind == MethodKind.Conversion)
+            return operation.Syntax.GetLocation();
+
+        // Chained operators share a start position; their tokens do not.
+        return operation.Syntax switch
+        {
+            BinaryExpressionSyntax x => x.OperatorToken.GetLocation(),
+            AssignmentExpressionSyntax x => x.OperatorToken.GetLocation(),
+            PrefixUnaryExpressionSyntax x => x.OperatorToken.GetLocation(),
+            PostfixUnaryExpressionSyntax x => x.OperatorToken.GetLocation(),
+            _ => operation.Syntax.GetLocation()
+        };
+    }
+
     internal static async Task GenerateAsync(
         Project project,
         string sourceRoot,
@@ -38,11 +104,17 @@ internal static class CallGraph
                 document.FilePath ?? document.Name);
 
             foreach (var syntax in root.DescendantNodes()
-                .OfType<InvocationExpressionSyntax>())
+                .Where(x => x is InvocationExpressionSyntax
+                    or BaseObjectCreationExpressionSyntax
+                    or ConstructorInitializerSyntax))
             {
                 var operation = model.GetOperation(syntax);
 
-                if (operation is not IInvocationOperation invocation)
+                var invocation = operation as IInvocationOperation;
+                var target = invocation?.TargetMethod
+                    ?? (operation as IObjectCreationOperation)?.Constructor;
+
+                if (target == null)
                 {
                     unresolved++;
                     continue;
@@ -51,12 +123,12 @@ internal static class CallGraph
                 var caller = model.GetEnclosingSymbol(
                     syntax.SpanStart);
 
-                var target = invocation.TargetMethod;
-
                 string dispatch =
-                    target.MethodKind == MethodKind.DelegateInvoke
+                    target.MethodKind == MethodKind.Constructor
+                        ? "Constructor"
+                        : target.MethodKind == MethodKind.DelegateInvoke
                         ? "Delegate"
-                        : invocation.IsVirtual
+                        : invocation?.IsVirtual == true
                             ? "Virtual"
                             : target.IsStatic
                                 ? "Static"
@@ -79,6 +151,38 @@ internal static class CallGraph
                     position.Character + 1,
                     dispatch
                 ));
+            }
+
+            foreach (var operation in GetOperationRoots(root, model)
+                .SelectMany(x => x.DescendantsAndSelf()))
+            {
+                foreach (var target in GetOperatorMethods(operation))
+                {
+                    var position = GetOperatorLocation(operation, target);
+                    var caller = model.GetEnclosingSymbol(
+                        position.SourceSpan.Start);
+                    var line = position.GetLineSpan().StartLinePosition;
+
+                    calls.Add(new CallSite(
+                        SymbolIdentity.GetId(caller),
+                        caller?.ToDisplayString(
+                            SymbolDisplayFormat.CSharpErrorMessageFormat)
+                            ?? "(Unknown)",
+                        SymbolIdentity.GetId(target),
+                        target.ToDisplayString(
+                            SymbolDisplayFormat.CSharpErrorMessageFormat),
+                        target.ContainingAssembly?.Name ?? "",
+                        file,
+                        line.Line + 1,
+                        line.Character + 1,
+                        target.MethodKind != MethodKind.Conversion
+                            ? "Operator"
+                            : operation is IConversionOperation
+                                { IsImplicit: false }
+                                ? "ExplicitConversion"
+                                : "ImplicitConversion"
+                    ));
+                }
             }
         }
 

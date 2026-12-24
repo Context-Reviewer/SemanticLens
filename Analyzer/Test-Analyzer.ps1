@@ -172,6 +172,34 @@ internal static partial class Program
 }
 "@ | Set-Content "$fixture\Partial.cs" -Encoding UTF8
 
+    @'
+internal enum CoverageMode { CoverageReady }
+internal class CoverageBase
+{
+    public CoverageBase(int value) { }
+}
+internal sealed class CoverageBox<T> : CoverageBase
+{
+    public CoverageBox(int value) : base(value) { }
+    public CoverageBox() : this(1) { }
+    public int this[int index] { get => index; set { } }
+    public static U CoverageId<U>(U value) => value;
+    public static void Exercise()
+    {
+        CoverageBox<int> explicitBox = new CoverageBox<int>(1);
+        CoverageBox<int> implicitBox = new();
+        int coverageA = CoverageId<int>(3);
+        int coverageB = 4;
+        int coverageC = 5;
+        (coverageA, coverageB) = (coverageB, coverageA);
+        ((coverageA, coverageB), coverageC) = ((coverageC, coverageA), coverageB);
+        var (coverageD, coverageE) = (coverageA, coverageB);
+        explicitBox[0] = coverageD;
+        implicitBox[0] = explicitBox[1] + coverageE + (int)CoverageMode.CoverageReady;
+    }
+}
+'@ | Set-Content "$fixture\Coverage.cs" -Encoding UTF8
+
     $project = Get-ChildItem $fixture -Filter '*.csproj' |
         Select-Object -First 1
 
@@ -392,6 +420,102 @@ internal static partial class Program
             Where-Object { !$_.SymbolId }).Count -eq 0
     )
 
+    Write-Host "`n=== INDEX COMPLETENESS ==="
+
+    $coverageLines = @(Get-Content "$fixture\Coverage.cs")
+    function Coverage-Line([string]$text) {
+        $matches = @(for ($i = 0; $i -lt $coverageLines.Count; $i++) {
+            if ($coverageLines[$i].Contains($text)) { $i + 1 }
+        })
+        if ($matches.Count -ne 1) { throw "Ambiguous fixture marker: $text" }
+        return $matches[0]
+    }
+    function Coverage-Symbol([string]$name, [string]$kind) {
+        $found = @($declarations | Where-Object {
+            $_.File -eq 'Coverage.cs' -and $_.Name -eq $name -and $_.Kind -eq $kind
+        })
+        if ($found.Count -ne 1) { return $null }
+        return $found[0].SymbolId
+    }
+    $boxId = Coverage-Symbol 'CoverageBox' 'NamedType'
+    $methodId = Coverage-Symbol 'CoverageId' 'Method'
+    $enumId = Coverage-Symbol 'CoverageReady' 'Field'
+    $genericLine = Coverage-Line 'explicitBox = new'
+    $methodLine = Coverage-Line 'coverageA = CoverageId'
+    Test-Check 'Completeness' 'Generic type references' (
+        $boxId -and @($references.References | Where-Object {
+            $_.File -eq 'Coverage.cs' -and $_.Line -eq $genericLine -and $_.TargetSymbolId -eq $boxId
+        }).Count -eq 2
+    )
+    Test-Check 'Completeness' 'Generic method reference' (
+        $methodId -and @($references.References | Where-Object {
+            $_.File -eq 'Coverage.cs' -and $_.Line -eq $methodLine -and $_.TargetSymbolId -eq $methodId
+        }).Count -eq 1
+    )
+    Test-Check 'Completeness' 'Generic method call' (
+        $methodId -and @($callSites | Where-Object {
+            $_.File -eq 'Coverage.cs' -and $_.Line -eq $methodLine -and $_.TargetId -eq $methodId
+        }).Count -eq 1
+    )
+    foreach ($case in @(
+        @{ Site = 'explicitBox = new'; Target = 'public CoverageBox(int value)'; Name = 'Explicit constructor' },
+        @{ Site = 'implicitBox = new'; Target = 'public CoverageBox()'; Name = 'Target-typed constructor' },
+        @{ Site = ': base(value)'; Target = 'public CoverageBase(int value)'; Name = 'Base initializer' },
+        @{ Site = ': this(1)'; Target = 'public CoverageBox(int value)'; Name = 'This initializer' }
+    )) {
+        $line = Coverage-Line $case.Site
+        $targetLine = Coverage-Line $case.Target
+        $targets = @($declarations | Where-Object {
+            $_.File -eq 'Coverage.cs' -and $_.Kind -eq 'Method' -and $_.StartLine -eq $targetLine
+        })
+        Test-Check 'Completeness' $case.Name (
+            $targets.Count -eq 1 -and @($callSites | Where-Object {
+                $_.File -eq 'Coverage.cs' -and $_.Line -eq $line -and
+                $_.Dispatch -eq 'Constructor' -and $_.TargetId -eq $targets[0].SymbolId
+            }).Count -eq 1
+        )
+    }
+    foreach ($case in @(
+        @{ Site = '(coverageA, coverageB) ='; Names = @('coverageA','coverageB') },
+        @{ Site = '((coverageA, coverageB), coverageC) ='; Names = @('coverageA','coverageB','coverageC') }
+    )) {
+        $line = Coverage-Line $case.Site
+        foreach ($name in $case.Names) {
+            $id = Coverage-Symbol $name 'Local'
+            $sites = @($accesses.Accesses | Where-Object {
+                $_.File -eq 'Coverage.cs' -and $_.Line -eq $line -and $_.SymbolId -eq $id
+            })
+            Test-Check 'Completeness' "Deconstruction $line $name read/write" (
+                $id -and $sites.Count -eq 2 -and
+                @($sites | Where-Object Access -eq 'Write').Count -eq 1 -and
+                @($sites | Where-Object Access -eq 'Read').Count -eq 1
+            )
+        }
+    }
+    $declLine = Coverage-Line 'var (coverageD, coverageE)'
+    foreach ($name in @('coverageD','coverageE')) {
+        $id = Coverage-Symbol $name 'Local'
+        Test-Check 'Completeness' "Deconstruction declaration $name" ([bool]$id)
+        Test-Check 'Completeness' "Deconstruction initialization $name" (
+            $id -and @($accesses.Accesses | Where-Object {
+                $_.File -eq 'Coverage.cs' -and $_.Line -eq $declLine -and
+                $_.SymbolId -eq $id -and $_.Access -eq 'Initialization'
+            }).Count -eq 1
+        )
+    }
+    Test-Check 'Completeness' 'Enum member declaration and reference' (
+        $enumId -and @($references.References | Where-Object TargetSymbolId -eq $enumId).Count -eq 1
+    )
+    $indexers = @($declarations | Where-Object { $_.File -eq 'Coverage.cs' -and $_.Kind -eq 'Property' })
+    Test-Check 'Completeness' 'Indexer declaration' ($indexers.Count -eq 1)
+    foreach ($case in @(@{ Kind = 'Read'; Count = 1 }, @{ Kind = 'Write'; Count = 2 })) {
+        Test-Check 'Completeness' "Indexer $($case.Kind) accesses" (
+            $indexers.Count -eq 1 -and @($accesses.Accesses | Where-Object {
+                $_.SymbolId -eq $indexers[0].SymbolId -and $_.Access -eq $case.Kind
+            }).Count -eq $case.Count
+        )
+    }
+
     Write-Host "`n=== BROWSER ARTIFACT ==="
 
     $html = [IO.File]::ReadAllText(
@@ -445,7 +569,8 @@ internal static partial class Program
         'analysis.json',
         'references.json',
         'calls.json',
-        'accesses.json'
+        'accesses.json',
+        'relationships.json'
     )
 
     $firstRun = @{}
@@ -518,7 +643,7 @@ finally {
         Where-Object Passed -eq $false).Count
 
     $summary = [ordered]@{
-        Version = '1.0.0-rc4'
+        Version = '1.1.0'
         Status = $(if ($failed -eq 0) {'PASS'} else {'FAIL'})
         Total = $results.Count
         Passed = $passed

@@ -190,11 +190,13 @@ try {
             'analysis.json',
             'references.json',
             'calls.json',
+            'relationships.json',
             'accesses.json',
             'SOURCE_BROWSER.html',
             'SOURCE_INDEX.md',
             'REFERENCE_INDEX.md',
             'CALL_GRAPH.md',
+            'RELATIONSHIPS.md',
             'VARIABLE_ACCESS.md',
             'DIAGNOSTICS.md',
             'PIPELINE_REPORT.json'
@@ -218,6 +220,7 @@ try {
             'analysis.json',
             'references.json',
             'calls.json',
+            'relationships.json',
             'accesses.json'
         )) {
             $file = Join-Path $reports $name
@@ -241,6 +244,10 @@ try {
 
         $accesses = Get-Content (
             Join-Path $reports 'accesses.json'
+        ) -Raw | ConvertFrom-Json
+
+        $links = Get-Content (
+            Join-Path $reports 'relationships.json'
         ) -Raw | ConvertFrom-Json
 
         $declarations = @($analysis.Declarations)
@@ -324,6 +331,13 @@ try {
             $relationshipCount
         )
 
+        Assert-Check 'Semantic relationship counts consistent' (
+            $links.RelationshipCount -eq
+                @($links.Relationships).Count -and
+            $links.PossibleTargetCount -eq
+                @($links.PossibleTargets).Count
+        )
+
         $classifiedCount = 0
 
         foreach ($property in
@@ -354,6 +368,8 @@ try {
         $metrics.UnresolvedInvocations =
             $calls.UnresolvedInvocations
 
+        $metrics.SemanticRelationships = $links.RelationshipCount
+        $metrics.PossibleTargets = $links.PossibleTargetCount
         $metrics.VariableAccesses = $accessSites.Count
         $metrics.CompilerErrors = $errors
         $metrics.CompilerWarnings = $warnings
@@ -401,6 +417,13 @@ try {
         Assert-Check 'Embedded call count' (
             @($embedded.calls).Count -eq
             $metrics.InvocationSites
+        )
+
+        Assert-Check 'Embedded relationship counts' (
+            @($embedded.relationships).Count -eq
+                $metrics.SemanticRelationships -and
+            @($embedded.possibleTargets).Count -eq
+                $metrics.PossibleTargets
         )
 
         Assert-Check 'Embedded access count' (

@@ -26,7 +26,7 @@ internal sealed class Launcher : Window
     static SolidColorBrush Color(string s) => (SolidColorBrush)new BrushConverter().ConvertFromString(s)!;
     public Launcher()
     {
-        Title = "SemanticLens | Launcher 1.0.1"; Width = 850; Height = 690; MinWidth = 680; MinHeight = 520;
+        Title = "SemanticLens | Launcher 1.1.0"; Width = 850; Height = 690; MinWidth = 680; MinHeight = 520;
         Icon = System.Windows.Media.Imaging.BitmapFrame.Create(
             new Uri("pack://application:,,,/Branding/SemanticLens.ico", UriKind.Absolute));
         Background = Color("#171D27"); Foreground = Color("#E5ECF5"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;

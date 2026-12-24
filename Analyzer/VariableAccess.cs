@@ -26,6 +26,15 @@ internal static class VariableAccess
 
         var parent = current.Parent;
 
+        IOperation outer = current;
+
+        while (outer.Parent is ITupleOperation tuple)
+            outer = tuple;
+
+        if (outer.Parent is IDeconstructionAssignmentOperation deconstruction &&
+            ReferenceEquals(deconstruction.Target, outer))
+            return "Write";
+
         if (parent is IArgumentOperation argument)
         {
             return argument.Parameter?.RefKind switch
@@ -55,6 +64,28 @@ internal static class VariableAccess
                 ? "RefAssignment"
                 : "Write";
 
+        if (parent is IEventAssignmentOperation eventAssignment &&
+            ReferenceEquals(eventAssignment.EventReference, current))
+            return eventAssignment.Adds
+                ? "EventSubscribe"
+                : "EventUnsubscribe";
+
+        // The array reference is read; only its contents are mutated.
+        if (parent is IArrayElementReferenceOperation element &&
+            ReferenceEquals(element.ArrayReference, current))
+        {
+            return Classify(element) switch
+            {
+                "Write" or "OutArgument" or "ElementWrite" =>
+                    "ElementWrite",
+                "ReadWrite" or "ReadConditionalWrite" or
+                    "ElementReadWrite" => "ElementReadWrite",
+                "RefArgument" or "ElementRefArgument" =>
+                    "ElementRefArgument",
+                _ => "Read"
+            };
+        }
+
         if (parent is INameOfOperation)
             return "NameOnly";
 
@@ -77,6 +108,9 @@ internal static class VariableAccess
 
             IPropertyReferenceOperation property =>
                 property.Property,
+
+            IEventReferenceOperation @event =>
+                @event.Event,
 
             _ => null
         };
@@ -153,6 +187,34 @@ internal static class VariableAccess
                             declaration,
                             "Initialization");
                     }
+                }
+
+                // These declarations receive a value on each iteration or catch entry.
+                if (syntax is ForEachStatementSyntax or CatchDeclarationSyntax)
+                {
+                    if (model.GetDeclaredSymbol(syntax) is ILocalSymbol entryLocal)
+                        Add(entryLocal, syntax, "Initialization");
+                }
+
+                if (syntax is SingleVariableDesignationSyntax iterationDesignation &&
+                    iterationDesignation.Ancestors().OfType<ForEachVariableStatementSyntax>()
+                        .FirstOrDefault() is { } loop &&
+                    loop.Variable.Span.Contains(iterationDesignation.Span) &&
+                    model.GetDeclaredSymbol(iterationDesignation) is ILocalSymbol iterationLocal)
+                {
+                    Add(iterationLocal, iterationDesignation, "Initialization");
+                }
+
+                if (syntax is SingleVariableDesignationSyntax designation &&
+                    designation.Ancestors().OfType<DeclarationExpressionSyntax>()
+                        .FirstOrDefault() is { } declarationExpression &&
+                    declarationExpression.Ancestors().OfType<AssignmentExpressionSyntax>()
+                        .FirstOrDefault() is { } assignment &&
+                    assignment.Left.Span.Contains(declarationExpression.Span) &&
+                    model.GetOperation(assignment) is IDeconstructionAssignmentOperation &&
+                    model.GetDeclaredSymbol(designation) is ILocalSymbol local)
+                {
+                    Add(local, designation, "Initialization");
                 }
 
                 if (syntax is not ExpressionSyntax)
