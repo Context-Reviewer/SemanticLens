@@ -186,3 +186,36 @@ public static class Dispatch
     public static void ThroughSealed(ImplicitWorker worker) => worker.Work();
     public static void ThroughDefault(IGreeter greeter) => greeter.Greet();
 }
+
+public static class OverloadCases
+{
+    public static void Run()
+    {
+        Print(1);
+        Print("first");
+        Print("second");
+        Alone(1);
+    }
+
+    private static void Print(int value) { }
+    private static void Print(string value) { }
+    private static void Alone(int value) { }
+}
+
+public static class LongNames
+{
+    public interface IConversion { void TryConvertToScalarValue(); }
+
+    public sealed class EnumerationConversionPolicy : IConversion
+    {
+        public void TryConvertToScalarValue() { }
+    }
+
+    public sealed class ByteArrayConversionPolicy : IConversion
+    {
+        public void TryConvertToScalarValue() { }
+    }
+
+    public static void Run(IConversion conversion) =>
+        conversion.TryConvertToScalarValue();
+}

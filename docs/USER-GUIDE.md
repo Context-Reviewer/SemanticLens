@@ -6,7 +6,7 @@ Install the launcher with `./Launcher/Install.ps1` from PowerShell 7. Select a `
 
 In the browser, use the left explorer to search declarations, the center panel to read source, and the right inspector to examine references, calls and accesses. Select a declaration and follow source links to the relevant line. Enable local declarations when investigating method-local state. Use folding and navigation history to manage context.
 
-Open the dependency explorer from the inspector. Start at depth one; increase depth only as needed. Filter call and variable relationships, select a node to change the root, and use zoom, pan and fit to navigate. The graph is a static relationship view, not an execution trace.
+Open the dependency explorer from the inspector. Start at depth one; increase depth only as needed. Nodes are labeled `Type.Member`, with parameter types where overloads are visible together. At depth one, only links to the selected symbol are drawn. A line with alternating colors combines several relationship kinds; its number counts source sites, which the sidebar lists. Dashed PossibleTarget links are destinations that static types allow, not observed calls. Filter each relationship kind independently, select a node to change the root, and use zoom, pan and fit to navigate. The graph is a static relationship view, not an execution trace.
 
 ## Interpret accesses
 
@@ -24,6 +24,8 @@ Indirect mutations, aliasing, array element writes and interprocedural effects a
 ```powershell
 ./Analyzer/Analyze.ps1 -Project ./examples/Demo/Demo.csproj -Open
 ./Analyzer/Test-Analyzer.ps1
+./Analyzer/Test-Completeness.ps1
+./Analyzer/Test-Browser.ps1
 ./Analyzer/Benchmark.ps1 -Project ./examples/Demo/Demo.csproj -Runs 5
 ```
 

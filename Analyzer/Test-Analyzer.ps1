@@ -569,7 +569,8 @@ internal sealed class CoverageBox<T> : CoverageBase
         'analysis.json',
         'references.json',
         'calls.json',
-        'accesses.json'
+        'accesses.json',
+        'relationships.json'
     )
 
     $firstRun = @{}

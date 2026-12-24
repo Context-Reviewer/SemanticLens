@@ -25,6 +25,9 @@ jobs:
       - name: Completeness suite
         shell: pwsh
         run: ./Analyzer/Test-Completeness.ps1
+      - name: Browser suite
+        shell: pwsh
+        run: ./Analyzer/Test-Browser.ps1 -SkipBuild
       - name: Example analysis
         shell: pwsh
         run: |
