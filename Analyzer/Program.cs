@@ -6,6 +6,11 @@ using Microsoft.CodeAnalysis.Operations;
 using System.Text.Json;
 
 MSBuildLocator.RegisterDefaults();
+if (args.Length > 0 && args[0] == "discover")
+{
+    Environment.ExitCode = WorkspaceDiscovery.Run(args.Skip(1).ToArray());
+    return;
+}
 await AnalyzeAsync(args);
 
 static async Task AnalyzeAsync(string[] args)
