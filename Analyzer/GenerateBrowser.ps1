@@ -49,6 +49,15 @@ if (Test-Path $accessPath) {
 } else {
     $data.accesses = @()
 }
+$linkPath = Join-Path $PSScriptRoot 'Reports\relationships.json'
+if (Test-Path $linkPath) {
+    $links = Get-Content $linkPath -Raw | ConvertFrom-Json
+    $data.relationships = @($links.Relationships)
+    $data.possibleTargets = @($links.PossibleTargets)
+} else {
+    $data.relationships = @()
+    $data.possibleTargets = @()
+}
 $dataJson = ($data |
     ConvertTo-Json -Depth 30 -Compress).Replace(
         '<', '\u003c'

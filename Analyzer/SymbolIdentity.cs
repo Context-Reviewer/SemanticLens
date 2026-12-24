@@ -12,6 +12,17 @@ internal static class SymbolIdentity
         if (symbol is IMethodSymbol method)
             symbol = method.ReducedFrom ?? method;
 
+        // An indexer accessor has its own copies of the indexer's parameters.
+        if (symbol is IParameterSymbol
+            {
+                ContainingSymbol: IMethodSymbol
+                {
+                    AssociatedSymbol: IPropertySymbol indexer
+                }
+            } parameter &&
+            parameter.Ordinal < indexer.Parameters.Length)
+            symbol = indexer.Parameters[parameter.Ordinal];
+
         symbol = symbol.OriginalDefinition;
 
         string assembly =

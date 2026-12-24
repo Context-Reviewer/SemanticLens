@@ -1610,6 +1610,9 @@ render();
     const colors = {
         Call: '#80aef0',
         Contains: '#d4b875',
+        Implements: '#6fc7a1',
+        Overrides: '#d98cb3',
+        PossibleTarget: '#8f9fd9',
         Read: '#80bb91',
         Write: '#e5ad70',
         ReadWrite: '#bd9ce8',
@@ -1729,6 +1732,21 @@ render();
             access.SymbolId,
             accessKind(access.Access),
             access
+        );
+    });
+
+    (data.relationships || []).forEach(link => {
+        register(link.SourceId, link.Source, 'Member');
+        register(link.TargetId, link.Target, 'Member');
+        addEdge(link.SourceId, link.TargetId, link.Kind, link);
+    });
+
+    // Destinations that static types allow. They are never counted as calls.
+    (data.possibleTargets || []).forEach(target => {
+        register(target.CallerId, target.Caller, 'Caller');
+        register(target.TargetId, target.Target, 'Method');
+        addEdge(
+            target.CallerId, target.TargetId, 'PossibleTarget', target
         );
     });
 
@@ -1918,7 +1936,9 @@ render();
 
         if (declaration && declaration.Name) {
             return declaration.Name +
-                (symbol.kind === 'Method' ? '()' : '');
+                (symbol.kind === 'Method' &&
+                    declaration.MethodKind !== 'AnonymousFunction'
+                    ? '()' : '');
         }
 
         const name = symbol.name || '(Unknown)';
@@ -2183,6 +2203,8 @@ render();
                 stroke: colors[edge.kind],
                 'stroke-width': 1.5,
                 'marker-end': `url(#dep-arrow-${edge.kind})`,
+                'stroke-dasharray':
+                    edge.kind === 'PossibleTarget' ? '6 4' : 'none',
                 class: 'dep-edge'
             });
 

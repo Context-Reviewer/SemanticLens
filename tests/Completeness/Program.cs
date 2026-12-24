@@ -112,3 +112,77 @@ public static class IdentityCases
         Same();
     }
 }
+
+public interface IWorker
+{
+    int Rate { get; }
+    int this[int index] { get; }
+    event Action? Finished;
+    void Work();
+}
+
+public sealed class ImplicitWorker : IWorker
+{
+    public int Rate => 1;
+    public int this[int index] => index;
+    public event Action? Finished;
+    public void Work() => Finished?.Invoke();
+}
+
+public sealed class ExplicitWorker : IWorker
+{
+    int IWorker.Rate => 2;
+    int IWorker.this[int index] => index;
+    event Action? IWorker.Finished { add { } remove { } }
+    void IWorker.Work() { }
+}
+
+public interface IStart { void Start(); }
+public interface IBegin { void Start(); }
+public class StartBase { public void Start() { } }
+public sealed class Starter : StartBase, IStart, IBegin { }
+
+public interface IHandler<TMessage> { void Handle(TMessage message); }
+public sealed class TextHandler : IHandler<string> { public void Handle(string message) { } }
+public sealed class IntHandler : IHandler<int> { public void Handle(int message) { } }
+public sealed class AnyHandler<TMessage> : IHandler<TMessage> { public void Handle(TMessage message) { } }
+
+public abstract class Shape
+{
+    public abstract void Draw();
+    public virtual void Move() { }
+    public virtual int Sides => 0;
+}
+
+public class Square : Shape
+{
+    public override void Draw() { }
+    public override void Move() { }
+    public override int Sides => 4;
+}
+
+public class Tile : Square
+{
+    public override void Move() => base.Move();
+    public new void Draw() { }
+}
+
+public interface IGreeter { void Greet() { } }
+public sealed class QuietGreeter : IGreeter { }
+public sealed class LoudGreeter : IGreeter { public void Greet() { } }
+
+public interface IHasTag { int Tag { get; } }
+public sealed record Tagged(int Tag) : IHasTag;
+
+public static class Dispatch
+{
+    public static void ThroughInterface(IWorker worker) => worker.Work();
+    public static void ThroughInherited(IStart starter) => starter.Start();
+    public static void ThroughClosed(IHandler<string> handler) => handler.Handle("x");
+    public static void ThroughOpen<TAny>(IHandler<TAny> handler, TAny value) => handler.Handle(value);
+    public static void ThroughAbstract(Shape shape) => shape.Draw();
+    public static void ThroughVirtual(Shape shape) => shape.Move();
+    public static void ThroughNarrow(Square square) => square.Move();
+    public static void ThroughSealed(ImplicitWorker worker) => worker.Work();
+    public static void ThroughDefault(IGreeter greeter) => greeter.Greet();
+}

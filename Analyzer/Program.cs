@@ -97,6 +97,7 @@ static async Task AnalyzeAsync(string[] args)
     await ReferenceIndex.GenerateAsync(project, sourceRoot, output);
     await CallGraph.GenerateAsync(project, sourceRoot, output);
     await VariableAccess.GenerateAsync(project, sourceRoot, output);
+    await Relationships.GenerateAsync(project, sourceRoot, output);
 
     var ordered = declarations
         .OrderBy(x => x.File)

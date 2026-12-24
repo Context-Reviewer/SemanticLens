@@ -31,7 +31,7 @@ Restore the target project's dependencies before analysis. Benchmark accepts 3â€
 
 ## Reports
 
-`Analyzer/Reports/` contains analysis.json, references.json, calls.json, accesses.json, corresponding Markdown indexes, DIAGNOSTICS.md, SOURCE_BROWSER.html and PIPELINE_REPORT.json. Regression results live in `Analyzer/Tests/Results/`; benchmarks in `Analyzer/Benchmarks/`.
+`Analyzer/Reports/` contains analysis.json, references.json, calls.json, accesses.json, relationships.json, corresponding Markdown indexes, DIAGNOSTICS.md, SOURCE_BROWSER.html and PIPELINE_REPORT.json. Regression results live in `Analyzer/Tests/Results/`; benchmarks in `Analyzer/Benchmarks/`.
 
 Reports can contain private source and absolute paths. Keep them local unless reviewed. The pipeline checks hashes of selected target source and project files, not every possible external dependency or MSBuild side effect.
 

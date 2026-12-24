@@ -63,7 +63,8 @@ Test-Count 'Type parameter declared' 1 @($declarations | Where-Object {
 Test-Count 'Positional record property declared' 1 @($declarations | Where-Object {
     $_.Kind -eq 'Property' -and $_.Name -eq 'Value' })
 Test-Count 'Primary constructor declared' 1 @($declarations | Where-Object {
-    $_.Kind -eq 'Method' -and $_.Name -eq '.ctor' })
+    $_.Kind -eq 'Method' -and $_.Name -eq '.ctor' -and
+    $_.ContainingType -like '*.Number' })
 $ids = @($declarations.SymbolId)
 Test-Count 'Every accessed parameter has a declaration' 0 @($accesses | Where-Object {
     $_.SymbolKind -eq 'Parameter' -and $_.SymbolId -notin $ids })
@@ -118,6 +119,68 @@ Test-Count 'Property lambdas belong to their property' 2 @($declarations | Where
 $same = @($declarations | Where-Object Name -eq 'Same')
 Test-Count 'Same-named local functions keep separate callers' 2 @($calls |
     Where-Object TargetId -in $same.SymbolId | Group-Object TargetId)
+
+# Implementations, overrides and possible dispatch targets.
+$links = Read-Report 'relationships.json'
+
+function Test-Link([string]$Name, [int]$Expected, [string]$Kind, [string]$Source, [string]$Target) {
+    $matched = @($links.Relationships | Where-Object {
+        $_.Kind -eq $Kind -and
+        $_.Source.Replace('CompletenessAudit.', '') -like $Source -and
+        $_.Target.Replace('CompletenessAudit.', '') -like $Target })
+    Test-Count $Name $Expected $matched
+}
+
+function Test-Dispatch([string]$Name, [string]$Caller, [string[]]$Expected) {
+    $script:total++
+    $actual = @($links.PossibleTargets | Where-Object {
+        $_.Caller -like "*Dispatch.$Caller*" } | ForEach-Object {
+        $_.Target.Replace('CompletenessAudit.', '') } | Sort-Object) -join '; '
+    $wanted = @($Expected | Sort-Object) -join '; '
+    if ($actual -ceq $wanted) {
+        Write-Host "$Name : PASS" -ForegroundColor Green
+    }
+    else {
+        $script:failed++
+        Write-Host "$Name : FAIL (expected '$wanted', found '$actual')" -ForegroundColor Red
+    }
+}
+
+Test-Link 'Implicit method implementation' 1 'Implements' 'ImplicitWorker.Work()' 'IWorker.Work()'
+Test-Link 'Explicit method implementation' 1 'Implements' 'ExplicitWorker.*Work()' 'IWorker.Work()'
+Test-Link 'Property implementations' 2 'Implements' '*Worker.*Rate' 'IWorker.Rate'
+Test-Link 'Indexer implementations' 2 'Implements' '*Worker.*this*' 'IWorker.this*'
+Test-Link 'Event implementations' 2 'Implements' '*Worker.*Finished' 'IWorker.Finished'
+Test-Link 'Inherited member implements two interfaces' 2 'Implements' 'StartBase.Start()' 'I*.Start()'
+Test-Count 'Inherited implementation names the implementing type' 2 @($links.Relationships |
+    Where-Object { $_.Source -like '*StartBase.Start()' -and $_.Through -like '*Starter' })
+Test-Link 'Generic interface implementations' 3 'Implements' '*Handler*.Handle(*' 'IHandler<TMessage>.Handle(TMessage)'
+Test-Link 'Record property implementation' 1 'Implements' 'Tagged.Tag' 'IHasTag.Tag'
+Test-Link 'Default interface member override' 1 'Implements' 'LoudGreeter.Greet()' 'IGreeter.Greet()'
+Test-Link 'Abstract override' 1 'Overrides' 'Square.Draw()' 'Shape.Draw()'
+Test-Link 'Virtual override' 1 'Overrides' 'Square.Move()' 'Shape.Move()'
+Test-Link 'Property override' 1 'Overrides' 'Square.Sides' 'Shape.Sides'
+Test-Link 'Second-level override targets its direct base' 1 'Overrides' 'Tile.Move()' 'Square.Move()'
+Test-Link 'Override chain is not flattened' 0 'Overrides' 'Tile.Move()' 'Shape.Move()'
+Test-Link 'Hidden method is not an override' 0 '*' 'Tile.Draw()' '*'
+Test-Count 'No duplicate relationships' 0 @($links.Relationships |
+    Group-Object Kind,SourceId,TargetId | Where-Object Count -gt 1)
+Test-Count 'Source relationship members are declared' 0 @($links.Relationships |
+    Where-Object { $_.SourceId -notin $declarations.SymbolId })
+
+Test-Dispatch 'Interface dispatch' 'ThroughInterface(' @('ImplicitWorker.Work()', 'ExplicitWorker.IWorker.Work()')
+Test-Dispatch 'Inherited interface dispatch' 'ThroughInherited(' 'StartBase.Start()'
+Test-Dispatch 'Closed generic dispatch excludes other arguments' 'ThroughClosed(' @('TextHandler.Handle(string)', 'AnyHandler<TMessage>.Handle(TMessage)')
+Test-Dispatch 'Open generic dispatch keeps every handler' 'ThroughOpen<' @('TextHandler.Handle(string)', 'IntHandler.Handle(int)', 'AnyHandler<TMessage>.Handle(TMessage)')
+Test-Dispatch 'Abstract dispatch excludes hidden method' 'ThroughAbstract(' 'Square.Draw()'
+Test-Dispatch 'Virtual dispatch reaches every level' 'ThroughVirtual(' @('Square.Move()', 'Tile.Move()')
+Test-Dispatch 'Receiver type narrows dispatch' 'ThroughNarrow(' 'Tile.Move()'
+Test-Dispatch 'Sealed receiver has no other target' 'ThroughSealed(' @()
+Test-Dispatch 'Default interface dispatch' 'ThroughDefault(' 'LoudGreeter.Greet()'
+Test-Count 'Base call has no possible target' 0 @($links.PossibleTargets |
+    Where-Object Caller -like '*Tile.Move()')
+Test-Count 'Possible targets are not recorded as calls' 0 @($calls |
+    Where-Object { $_.Target -like '*Worker.IWorker.Work()' -or $_.Target -like '*TextHandler.Handle*' })
 
 Write-Host "`nTotal tests: $script:total"
 Write-Host "Failed: $script:failed"
