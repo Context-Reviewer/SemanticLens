@@ -64,6 +64,8 @@ static async Task AnalyzeAsync(string[] args)
                 EventDeclarationSyntax or
                 VariableDeclaratorSyntax or
                 SingleVariableDesignationSyntax or
+                ForEachStatementSyntax or
+                CatchDeclarationSyntax or
                 LocalFunctionStatementSyntax))
                 continue;
 

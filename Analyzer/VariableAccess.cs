@@ -189,6 +189,22 @@ internal static class VariableAccess
                     }
                 }
 
+                // These declarations receive a value on each iteration or catch entry.
+                if (syntax is ForEachStatementSyntax or CatchDeclarationSyntax)
+                {
+                    if (model.GetDeclaredSymbol(syntax) is ILocalSymbol entryLocal)
+                        Add(entryLocal, syntax, "Initialization");
+                }
+
+                if (syntax is SingleVariableDesignationSyntax iterationDesignation &&
+                    iterationDesignation.Ancestors().OfType<ForEachVariableStatementSyntax>()
+                        .FirstOrDefault() is { } loop &&
+                    loop.Variable.Span.Contains(iterationDesignation.Span) &&
+                    model.GetDeclaredSymbol(iterationDesignation) is ILocalSymbol iterationLocal)
+                {
+                    Add(iterationLocal, iterationDesignation, "Initialization");
+                }
+
                 if (syntax is SingleVariableDesignationSyntax designation &&
                     designation.Ancestors().OfType<DeclarationExpressionSyntax>()
                         .FirstOrDefault() is { } declarationExpression &&

@@ -182,6 +182,37 @@ Test-Count 'Base call has no possible target' 0 @($links.PossibleTargets |
 Test-Count 'Possible targets are not recorded as calls' 0 @($calls |
     Where-Object { $_.Target -like '*Worker.IWorker.Work()' -or $_.Target -like '*TextHandler.Handle*' })
 
+# Entry-bound locals: declaration, initialization, references and ownership.
+$entryReferences = @((Read-Report 'references.json').References)
+foreach ($case in @(
+    @{ Name = 'iteration'; Header = 'foreach (var iteration in items) // first scope'; Read = 'sum += iteration;'; Owner = 'Run' },
+    @{ Name = 'iteration'; Header = '// second scope'; Read = 'sum -= iteration;'; Owner = 'Run' },
+    @{ Name = 'leftEntry'; Header = 'foreach (var (leftEntry, rightEntry)'; Read = 'sum += leftEntry + rightEntry;'; Owner = 'Run' },
+    @{ Name = 'rightEntry'; Header = 'foreach (var (leftEntry, rightEntry)'; Read = 'sum += leftEntry + rightEntry;'; Owner = 'Run' },
+    @{ Name = 'caughtEntry'; Header = 'catch (InvalidOperationException caughtEntry)'; Read = 'sum += caughtEntry.Message.Length;'; Owner = 'Run' },
+    @{ Name = 'asyncEntry'; Header = 'await foreach (var asyncEntry'; Read = 'sum += asyncEntry;'; Owner = 'AsyncRun' }
+)) {
+    $header = Find-Line $case.Header
+    $read = Find-Line $case.Read
+    $label = "$($case.Name) at line $header"
+    $decl = @($declarations | Where-Object {
+        $_.Kind -eq 'Local' -and $_.Name -eq $case.Name -and $_.StartLine -eq $header })
+    Test-Count "$label declaration" 1 $decl
+    $entryId = @($decl.SymbolId)
+    Test-Count "$label initialization" 1 @($accesses | Where-Object {
+        $_.SymbolId -in $entryId -and $_.Access -eq 'Initialization' -and $_.Line -eq $header })
+    Test-Count "$label read" 1 @($accesses | Where-Object {
+        $_.SymbolId -in $entryId -and $_.Access -eq 'Read' -and $_.Line -eq $read })
+    Test-Count "$label reference" 1 @($entryReferences | Where-Object {
+        $_.TargetSymbolId -in $entryId -and $_.Line -eq $read -and $_.File -eq 'Program.cs' })
+    $owner = @($declarations | Where-Object {
+        $_.ContainingType -like '*EntryLocals' -and $_.Name -eq $case.Owner })
+    Test-Count "$label owner" 1 @($decl | Where-Object { $_.ContainingSymbolId -in $owner.SymbolId })
+}
+$iterationIds = @($declarations | Where-Object Name -eq 'iteration' | Select-Object -ExpandProperty SymbolId -Unique)
+Test-Count 'Iteration scopes have distinct identities' 2 $iterationIds
+Test-Access 'Exception filter reads exception variable' 1 'catch (InvalidOperationException caughtEntry)' 'caughtEntry' 'Read'
+
 Write-Host "`nTotal tests: $script:total"
 Write-Host "Failed: $script:failed"
 

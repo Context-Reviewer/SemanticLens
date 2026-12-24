@@ -219,3 +219,33 @@ public static class LongNames
     public static void Run(IConversion conversion) =>
         conversion.TryConvertToScalarValue();
 }
+
+public static class EntryLocals
+{
+    public static int Run(int[] items, (int, int)[] pairs)
+    {
+        int sum = 0;
+        foreach (var iteration in items) // first scope
+            sum += iteration;
+        foreach (var iteration in items) // second scope
+            sum -= iteration;
+        foreach (var (leftEntry, rightEntry) in pairs)
+            sum += leftEntry + rightEntry;
+        try { throw new InvalidOperationException(); }
+        catch (InvalidOperationException caughtEntry) when (caughtEntry.Message.Length > 0)
+        {
+            sum += caughtEntry.Message.Length;
+        }
+        catch (Exception) { }
+        return sum;
+    }
+
+    public static async System.Threading.Tasks.Task<int> AsyncRun(
+        System.Collections.Generic.IAsyncEnumerable<int> items)
+    {
+        int sum = 0;
+        await foreach (var asyncEntry in items)
+            sum += asyncEntry;
+        return sum;
+    }
+}
