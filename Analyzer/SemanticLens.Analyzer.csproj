@@ -22,4 +22,7 @@
   <ItemGroup>
     <Compile Remove="Backups\**\*.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Templates/WorkspaceBrowser.html" LogicalName="WorkspaceBrowser.html" />
+  </ItemGroup>
 </Project>

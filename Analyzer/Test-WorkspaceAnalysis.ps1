@@ -1,4 +1,4 @@
-param([switch]$SkipBuild)
+param([switch]$SkipBuild, [switch]$Explore)
 $ErrorActionPreference = 'Stop'
 $analyzer = Join-Path $PSScriptRoot 'SemanticLens.Analyzer.csproj'
 $dll = Join-Path $PSScriptRoot 'bin/Release/net10.0/SemanticLens.Analyzer.dll'
@@ -284,6 +284,11 @@ class Broken {
     Assert-Check ($conflict.Variants[0].Status -eq 'not-loaded' -and $conflict.Variants[0].Problems[0] -like 'Ambiguous reference*') 'Conflicting evaluations are never chosen arbitrarily'
     Assert-Check (@($conflict.Relations | Where-Object File -eq 'Conflict/Code.cs').Count -eq 0) 'Ambiguous project contributes no speculative bindings'
 
+    if ($Explore) {
+        foreach ($name in 'main', 'broken') {
+            & (Join-Path $PSScriptRoot 'Test-Browser.ps1') -WorkspacePage (Join-Path $root "$name/Workspace.html")
+        }
+    }
     Write-Host "Total checks: $script:count; OVERALL: PASS"
 }
 finally {

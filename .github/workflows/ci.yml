@@ -33,7 +33,9 @@ jobs:
         run: ./Analyzer/Test-WorkspaceDiscovery.ps1 -SkipBuild
       - name: Workspace analysis suite
         shell: pwsh
-        run: ./Analyzer/Test-WorkspaceAnalysis.ps1 -SkipBuild
+        run: ./Analyzer/Test-WorkspaceAnalysis.ps1 -SkipBuild -Explore
+      - name: Workspace desktop suite
+        run: dotnet run --project tests/WorkspaceDesktop -c Release
       - name: Example analysis
         shell: pwsh
         run: |

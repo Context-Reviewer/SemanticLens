@@ -25,17 +25,30 @@ internal static class WorkspaceAnalysis
             Directory.CreateDirectory(output);
 
             string manifestPath = Path.Combine(output, "workspace.json");
+            Console.WriteLine("Discovering projects and configurations…");
             int discovery = WorkspaceDiscovery.Run([input, manifestPath, .. args[2..]]);
             if (discovery == 1) return 1;
 
             var manifest = WorkspaceManifest.Read(manifestPath);
             using var loader = new WorkspaceLoader(manifest, input);
             var variants = await loader.LoadAsync();
+            Console.WriteLine($"Resolving symbols across {variants.Count} variants…");
             var result = await new Session(loader, variants).AnalyzeAsync(manifest, discovery == 0);
 
             using (var stream = new FileStream(
                 Path.Combine(output, "semantics.json"), FileMode.CreateNew, FileAccess.Write))
                 JsonSerializer.Serialize(stream, result);
+
+            Console.WriteLine("Saving workspace and source snapshots…");
+            var sources = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var variant in variants.Where(v => v.RoslynId != null))
+            foreach (var document in loader.Solution.GetProject(variant.RoslynId!)!.Documents)
+            {
+                if (document.FilePath == null) continue;
+                var file = loader.Relative(document.FilePath);
+                if (!sources.ContainsKey(file)) sources.Add(file, (await document.GetTextAsync()).ToString());
+            }
+            WorkspacePage.Write(output, output, sources);
 
             Console.WriteLine($"Projects: {result.Projects.Length}; variants: {result.Variants.Length}");
             Console.WriteLine($"Workspace entities: {result.Summary.WorkspaceEntities}; external: {result.Summary.ExternalEntities}");

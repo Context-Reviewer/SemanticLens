@@ -7,4 +7,8 @@
   <ItemGroup>
     <Resource Include="..\Assets\Branding\SemanticLens.ico" Link="Branding\SemanticLens.ico" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Analyzer/WorkspacePage.cs" Link="WorkspacePage.cs" />
+    <EmbeddedResource Include="../Analyzer/Templates/WorkspaceBrowser.html" LogicalName="WorkspaceBrowser.html" />
+  </ItemGroup>
 </Project>

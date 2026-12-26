@@ -12,10 +12,11 @@
 
 SemanticLens is a local, compiler-aware C# source exploration toolkit built on Microsoft Roslyn. It generates a self-contained HTML browser alongside JSON and Markdown reports, with an optional Windows desktop launcher.
 
-[Workspace discovery guide](docs/WorkspaceDiscovery.md) | [Cross-project analysis](docs/WorkspaceAnalysis.md) | [Product roadmap and acceptance test](docs/ProductDirection.md)
+[Desktop guide](docs/USER-GUIDE.md) | [Workspace discovery guide](docs/WorkspaceDiscovery.md) | [Cross-project analysis](docs/WorkspaceAnalysis.md) | [Product roadmap and acceptance test](docs/ProductDirection.md)
 
 ## Features
 
+- Saved project and solution workspaces, cross-project navigation, variant filters and inspectable evidence.
 - Searchable declaration and reference indexes with semantic symbol identities.
 - Incoming and outgoing calls, including constructors, operators, conversions, overload resolution and recursion.
 - Variable access classification, including event subscriptions, array element mutations and iteration variables.
@@ -59,7 +60,7 @@ From the repository root in PowerShell 7:
 .\Launcher\Install.ps1
 ```
 
-The installer builds the framework-dependent WPF launcher, creates a SemanticLens desktop shortcut and opens the application. Select a trusted C# `.csproj`, then choose **Analyze project**. Keep the repository in place after installation.
+The installer builds the framework-dependent WPF launcher, creates a SemanticLens desktop shortcut and opens the application. Browse to a trusted `.csproj`, `.sln` or `.slnx` and choose **Analyze**. Reopen results from **Saved workspaces**. The expandable single-project tools retain the classic browser shown above. Keep the repository in place after installation.
 
 Alternatively, try the included example without installing the launcher:
 
@@ -68,7 +69,7 @@ dotnet restore .\examples\Demo\Demo.csproj
 .\Analyzer\Analyze.ps1 -Project .\examples\Demo\Demo.csproj -Open
 ```
 
-Reports are written to `Analyzer/Reports/`. See the [user guide](docs/USER-GUIDE.md) for navigation, tests and benchmarking.
+Classic reports go to `Analyzer/Reports/`. Desktop workspaces are saved under `%LOCALAPPDATA%/SemanticLens/Workspaces/`. See the [user guide](docs/USER-GUIDE.md) for navigation, tests and benchmarking.
 
 ## Validation
 
@@ -78,11 +79,14 @@ SemanticLens v1.1.0 passed 188 automated assertions: 66 analyzer regression chec
 .\Analyzer\Test-Analyzer.ps1
 .\Analyzer\Test-Completeness.ps1
 .\Analyzer\Test-Browser.ps1
+.\Analyzer\Test-WorkspaceDiscovery.ps1
+.\Analyzer\Test-WorkspaceAnalysis.ps1 -Explore
+dotnet run --project tests/WorkspaceDesktop -c Release
 ```
 
 ## Scope and privacy
 
-SemanticLens is a static source analyzer, not a debugger or decompiler. It does not establish actual runtime execution paths or values. Possible dispatch targets represent statically inferred candidates, not observed runtime calls. Reflection, dynamic invocation, indirect mutations and interprocedural effects may be incomplete. Analysis currently accepts individual C# project files; unified solution-wide analysis is not yet supported. Projects with compiler errors or workspace diagnostics fail pipeline validation.
+SemanticLens is a static source analyzer, not a debugger or decompiler. It does not establish actual runtime execution paths or values. Possible dispatch targets represent statically inferred candidates, not observed runtime calls. Reflection, dynamic invocation, indirect mutations and interprocedural effects may be incomplete. Workspace analysis flags incomplete results and exposes diagnostics. Classic project validation can fail on compiler errors or workspace diagnostics.
 
 Analyze only trusted projects: MSBuild project evaluation and restore are not sandboxed. Reports embed source text, symbol information and paths; do not publish them without review. The launcher stores recent project paths locally. Run only one operation against a given analyzer installation at a time.
 

@@ -2,6 +2,7 @@
 param(
     [string]$Browser,
     [string[]]$BrowserArguments = @(),
+    [string]$WorkspacePage,
     [switch]$SkipBuild
 )
 
@@ -25,10 +26,14 @@ if (!$Browser) {
 
 if (!$Browser) { throw 'Chrome or Edge not found. Pass -Browser <path>.' }
 
-dotnet restore $project
-if ($LASTEXITCODE -ne 0) { throw 'Fixture restore failed.' }
-
-& (Join-Path $PSScriptRoot 'Analyze.ps1') -Project $project -SkipBuild:$SkipBuild
+if ($WorkspacePage) {
+    $page = (Resolve-Path -LiteralPath $WorkspacePage).Path
+    $script = Join-Path $PSScriptRoot '../tests/Browser/workspace.tests.js'
+} else {
+    dotnet restore $project
+    if ($LASTEXITCODE -ne 0) { throw 'Fixture restore failed.' }
+    & (Join-Path $PSScriptRoot 'Analyze.ps1') -Project $project -SkipBuild:$SkipBuild
+}
 
 $work = Join-Path ([IO.Path]::GetTempPath()) (
     'SemanticLens-browser-' + [guid]::NewGuid().ToString('N'))
@@ -57,7 +62,7 @@ try {
         "--user-data-dir=`"$(Join-Path $work 'profile')`""
     ) + $BrowserArguments + @('--dump-dom', ([Uri]"file://$copy").AbsoluteUri)
 
-    $process = Start-Process $Browser $arguments -PassThru `
+    $process = Start-Process $Browser $arguments -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput $dom `
         -RedirectStandardError (Join-Path $work 'errors.txt')
 

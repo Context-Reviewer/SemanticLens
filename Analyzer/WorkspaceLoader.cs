@@ -142,6 +142,7 @@ internal sealed class WorkspaceLoader : IDisposable
     {
         // Roslyn's map finds projects by path alone. It must never hold another
         // variant of this project, or that one is returned instead.
+        Console.WriteLine($"Loading {variant.Path} ({variant.Framework})");
         var map = ProjectMap.Create();
 
         foreach (var dependency in dependencies)
