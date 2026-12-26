@@ -68,13 +68,14 @@ internal sealed class WorkspaceLoader : IDisposable
     }
 
     // Returns loaded and failed variants, dependencies first.
-    internal async Task<List<LoadedVariant>> LoadAsync()
+    internal async Task<List<LoadedVariant>> LoadAsync(IProgress<AnalysisProgress>? progress, CancellationToken cancellation)
     {
         var order = new List<LoadedVariant>();
         var visited = new HashSet<string>();
 
         async Task Visit(LoadedVariant variant)
         {
+            cancellation.ThrowIfCancellationRequested();
             if (!visited.Add(variant.Id)) return;
 
             var dependencies = GetDependencies(variant);
@@ -82,6 +83,7 @@ internal sealed class WorkspaceLoader : IDisposable
 
             // A path-only map cannot establish which evaluation supplied a
             // binding in this case. Do not emit an arbitrary confirmed edge.
+            progress?.Report(new("Loading", $"{variant.Path} ({variant.Framework})"));
             if (variant.Problems.Count == 0) await LoadAsync(variant, dependencies);
             order.Add(variant);
         }
@@ -142,7 +144,6 @@ internal sealed class WorkspaceLoader : IDisposable
     {
         // Roslyn's map finds projects by path alone. It must never hold another
         // variant of this project, or that one is returned instead.
-        Console.WriteLine($"Loading {variant.Path} ({variant.Framework})");
         var map = ProjectMap.Create();
 
         foreach (var dependency in dependencies)

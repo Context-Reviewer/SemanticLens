@@ -13,8 +13,8 @@ internal interface IIdentityScope
 
 internal static class SymbolIdentity
 {
-    // Analysis is sequential, so one scope is active at a time.
-    internal static IIdentityScope? Scope { get; set; }
+    private static readonly AsyncLocal<IIdentityScope?> current = new();
+    internal static IIdentityScope? Scope { get => current.Value; set => current.Value = value; }
 
     internal static string GetId(ISymbol? symbol)
     {

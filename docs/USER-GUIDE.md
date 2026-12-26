@@ -19,7 +19,7 @@ After [installation](../README.md#quick-start), open **SemanticLens** from the d
 
 Select a dated entry under **Saved workspaces** and press **Open**. **Folder** opens its directory. Results stay under `%LOCALAPPDATA%/SemanticLens/Workspaces` until you remove them. Recent input paths are stored in `%LOCALAPPDATA%/SemanticLens/settings.json`. Reopening does not invoke a build.
 
-**Import** opens a trusted existing `Workspace.html` directly. For an older Phase 4B folder with no HTML, select either `semantics.json` or `workspace.json` with its matching file beside it. The launcher saves an offline browser without source text. Reanalyze to capture new snapshots. Reports can contain private code, diagnostics and project paths. Review before sharing.
+**Import** opens a trusted existing `Workspace.html` directly. For an older Phase 4B folder with no HTML, select either `semantics.json` or `workspace.json` with its matching file beside it. The launcher saves an offline browser without source text. Reanalyze to capture new snapshots. For a standalone schema 2 report that does not require discovery, select its `semantics.json` alone. The browser labels original source, reconstructed locations, metadata and address information separately. A recorded observation is limited to the indicated recording. SemanticLens does not capture execution in this version. Reports can contain private code, diagnostics and project paths. Review before sharing.
 
 ## Classic single-project browser
 

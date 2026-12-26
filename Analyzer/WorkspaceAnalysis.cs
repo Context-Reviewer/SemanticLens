@@ -24,31 +24,14 @@ internal static class WorkspaceAnalysis
                 throw new IOException("Output already exists; choose a new path.");
             Directory.CreateDirectory(output);
 
-            string manifestPath = Path.Combine(output, "workspace.json");
-            Console.WriteLine("Discovering projects and configurations…");
-            int discovery = WorkspaceDiscovery.Run([input, manifestPath, .. args[2..]]);
-            if (discovery == 1) return 1;
-
-            var manifest = WorkspaceManifest.Read(manifestPath);
-            using var loader = new WorkspaceLoader(manifest, input);
-            var variants = await loader.LoadAsync();
-            Console.WriteLine($"Resolving symbols across {variants.Count} variants…");
-            var result = await new Session(loader, variants).AnalyzeAsync(manifest, discovery == 0);
-
-            using (var stream = new FileStream(
-                Path.Combine(output, "semantics.json"), FileMode.CreateNew, FileAccess.Write))
-                JsonSerializer.Serialize(stream, result);
-
-            Console.WriteLine("Saving workspace and source snapshots…");
-            var sources = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            foreach (var variant in variants.Where(v => v.RoslynId != null))
-            foreach (var document in loader.Solution.GetProject(variant.RoslynId!)!.Documents)
-            {
-                if (document.FilePath == null) continue;
-                var file = loader.Relative(document.FilePath);
-                if (!sources.ContainsKey(file)) sources.Add(file, (await document.GetTextAsync()).ToString());
-            }
-            WorkspacePage.Write(output, output, sources);
+            var request = new AnalysisRequest(input, Path.GetExtension(input).TrimStart('.').ToLowerInvariant(),
+                args.ElementAtOrDefault(2) ?? "Debug", args.ElementAtOrDefault(3) ?? "AnyCPU", args.ElementAtOrDefault(4));
+            var provider = new RoslynProvider(Path.Combine(output, "workspace.json"));
+            var emission = await provider.AnalyzeAsync(request, new ConsoleProgress(), CancellationToken.None);
+            if (emission.Status == "unsupported") throw new InvalidDataException("Unsupported input.");
+            var result = WorkspaceBuilder.Build(request, [emission], requiresManifest: true);
+            WorkspaceStore.Save(Path.Combine(output, "semantics.json"), result);
+            WorkspacePage.Write(output, output, provider.Sources);
 
             Console.WriteLine($"Projects: {result.Projects.Length}; variants: {result.Variants.Length}");
             Console.WriteLine($"Workspace entities: {result.Summary.WorkspaceEntities}; external: {result.Summary.ExternalEntities}");
@@ -61,7 +44,68 @@ internal static class WorkspaceAnalysis
             return result.Status == "complete" ? 0 : 2;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
-        finally { SymbolIdentity.Scope = null; }
+    }
+
+    private sealed class ConsoleProgress : IProgress<AnalysisProgress>
+    {
+        public void Report(AnalysisProgress value) => Console.WriteLine($"{value.Stage} {value.Item}".TrimEnd());
+    }
+
+    // Discovery and source snapshots are C# adapter concerns. Neither is required
+    // by the composition or query contracts.
+    internal sealed class RoslynProvider(string manifestPath) : IAnalysisProvider
+    {
+        public ProviderDescriptor Descriptor { get; } = new("roslyn",
+            typeof(Compilation).Assembly.GetName().Version!.ToString(),
+            ["csproj", "sln", "slnx"], ["declarations", "references", "calls", "accesses", "dispatch"]);
+
+        public SortedDictionary<string, string> Sources { get; } = new(StringComparer.Ordinal);
+
+        public async Task<ProviderResult> AnalyzeAsync(AnalysisRequest request,
+            IProgress<AnalysisProgress>? progress, CancellationToken cancellation)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var artifact = new InputArtifact(Path.GetFileName(request.Input), "unknown", request.Kind,
+                Path.GetFileName(request.Input), "C#", ".NET");
+            if (!Descriptor.SupportedInputs.Contains(request.Kind))
+                return new(Descriptor, artifact, "unsupported", Emission.Empty,
+                    [new("unsupported-input", "warning", request.Kind)], []);
+
+            progress?.Report(new("Discovering projects and configurations…"));
+            List<string> options = [request.Input, manifestPath, request.Configuration ?? "Debug",
+                request.Platform ?? "AnyCPU"];
+            if (request.Target != null) options.Add(request.Target);
+            int discovery = WorkspaceDiscovery.Run(options.ToArray());
+            if (discovery == 1) throw new InvalidDataException("Discovery failed.");
+            var manifest = WorkspaceManifest.Read(manifestPath);
+            using var loader = new WorkspaceLoader(manifest, request.Input);
+            var variants = await loader.LoadAsync(progress, cancellation);
+            progress?.Report(new($"Resolving symbols across {variants.Count} variants…"));
+            Emission emission;
+            try
+            {
+                emission = await new Session(loader, variants, cancellation).AnalyzeAsync(manifest);
+            }
+            finally { SymbolIdentity.Scope = null; }
+
+            progress?.Report(new("Capturing source snapshots…"));
+            foreach (var variant in variants.Where(v => v.RoslynId != null))
+            foreach (var document in loader.Solution.GetProject(variant.RoslynId!)!.Documents)
+            {
+                if (document.FilePath == null) continue;
+                var file = loader.Relative(document.FilePath);
+                if (!Sources.ContainsKey(file)) Sources.Add(file, (await document.GetTextAsync(cancellation)).ToString());
+            }
+
+            // A reproducible analysis snapshot, independent of checkout directory.
+            var fingerprint = Identity.Key(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                await File.ReadAllBytesAsync(request.Input, cancellation))), JsonSerializer.Serialize(manifest),
+                JsonSerializer.Serialize(Sources));
+            var complete = discovery == 0 && emission.Variants.All(v => v.Status == "analyzed");
+            return new(Descriptor, artifact with { Version = fingerprint }, complete ? "complete" : "incomplete",
+                emission, [], ["Generated bodies and implicit calls without syntax are outside the source index.",
+                    "Dispatch candidates are static possibilities only."]);
+        }
     }
 
     private sealed class Unit(
@@ -91,7 +135,7 @@ internal static class WorkspaceAnalysis
         string File, int Line, int Column, int? DispatchSet);
 
     private sealed class Session(
-        WorkspaceLoader loader, List<WorkspaceLoader.LoadedVariant> variants) : IIdentityScope
+        WorkspaceLoader loader, List<WorkspaceLoader.LoadedVariant> variants, CancellationToken cancellation) : IIdentityScope
     {
         private readonly Dictionary<IAssemblySymbol, string> owners = new(SymbolEqualityComparer.Default);
         private readonly SortedDictionary<string, SortedSet<string>> external = new(StringComparer.Ordinal);
@@ -135,23 +179,19 @@ internal static class WorkspaceAnalysis
                 symbol.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)));
         }
 
-        internal async Task<SemanticWorkspace> AnalyzeAsync(WorkspaceManifest manifest, bool discovered)
+        internal async Task<Emission> AnalyzeAsync(WorkspaceManifest manifest)
         {
             var units = await CompileAsync();
             SymbolIdentity.Scope = this;
 
             foreach (var unit in units) unit.Types = await Relationships.GetTypesAsync(unit.Project);
 
-            int unresolvedNames = 0, unresolvedCalls = 0;
-
             foreach (var unit in units)
             {
-                var (names, calls) = await CollectAsync(unit, units);
-                unresolvedNames += names;
-                unresolvedCalls += calls;
+                cancellation.ThrowIfCancellationRequested();
+                await CollectAsync(unit, units);
             }
-
-            return Build(manifest, discovered, units, unresolvedNames, unresolvedCalls);
+            return Emit(manifest, units);
         }
 
         private async Task<List<Unit>> CompileAsync()
@@ -162,10 +202,11 @@ internal static class WorkspaceAnalysis
             // Dependencies come first, so their units exist when needed.
             for (int i = 0; i < variants.Count; i++)
             {
+                cancellation.ThrowIfCancellationRequested();
                 if (variants[i].RoslynId is not { } id) continue;
 
                 var project = loader.Solution.GetProject(id)!;
-                var compilation = await project.GetCompilationAsync()
+                var compilation = await project.GetCompilationAsync(cancellation)
                     ?? throw new InvalidOperationException($"Compilation unavailable: {variants[i].Path}");
                 var unit = new Unit(i, variants[i], project, compilation);
 
@@ -193,7 +234,7 @@ internal static class WorkspaceAnalysis
                     }
                 }
 
-                foreach (var error in compilation.GetDiagnostics()
+                foreach (var error in compilation.GetDiagnostics(cancellation)
                     .Where(d => d.Severity == DiagnosticSeverity.Error)
                     .Select(d => (d.Id, Message: d.GetMessage(), Span: d.Location.GetLineSpan()))
                     .Select(d => $"{d.Id}: {d.Message} ({(d.Span.Path.Length == 0 ? "no location" : loader.Relative(d.Span.Path))}:{d.Span.StartLinePosition.Line + 1})"))
@@ -209,7 +250,7 @@ internal static class WorkspaceAnalysis
             return units;
         }
 
-        private async Task<(int Names, int Calls)> CollectAsync(Unit unit, List<Unit> units)
+        private async Task CollectAsync(Unit unit, List<Unit> units)
         {
             string File(string path) => path.Replace('\\', '/');
 
@@ -244,7 +285,7 @@ internal static class WorkspaceAnalysis
                     unit.Index, candidates));
             }
 
-            var (names, unresolvedNames) = await ReferenceIndex.CollectAsync(unit.Project, root,
+            var (names, _) = await ReferenceIndex.CollectAsync(unit.Project, root,
                 includeContext: true, onUnresolved: (model, node) => Report("References", model, node));
 
             // Locals and parameters are fully covered by accesses.
@@ -254,7 +295,7 @@ internal static class WorkspaceAnalysis
                     File(item.File), item.Line, item.Column, null));
 
             var cache = new Dictionary<(string, string), int?>();
-            var (calls, unresolvedCalls) = await CallGraph.CollectAsync(
+            var (calls, _) = await CallGraph.CollectAsync(
                 unit.Project, root, invocation => GetDispatchSet(unit, units, invocation, cache),
                 (model, node) => Report("Calls", model, node));
 
@@ -270,7 +311,6 @@ internal static class WorkspaceAnalysis
                 Relate(new(item.Kind, item.SourceId, item.TargetId, item.Through,
                     File(item.File), item.Line, item.Column, null));
 
-            return (unresolvedNames, unresolvedCalls);
 
             void Relate(RelationKey key) => Add(relations, key, unit.Index);
         }
@@ -386,8 +426,7 @@ internal static class WorkspaceAnalysis
                 .FirstOrDefault(x => SymbolIdentity.GetId(x) == id);
         }
 
-        private SemanticWorkspace Build(
-            WorkspaceManifest manifest, bool discovered, List<Unit> units, int unresolvedNames, int unresolvedCalls)
+        private Emission Emit(WorkspaceManifest manifest, List<Unit> units)
         {
             // Containers of anything reported are reported too.
             var needed = new HashSet<string>(declared.Keys, StringComparer.Ordinal);
@@ -458,7 +497,7 @@ internal static class WorkspaceAnalysis
                     "Overrides" => "overridden-member",
                     "Implements" => "interface-map",
                     _ => "symbol-info"
-                });
+                }, "confirmed");
             }
 
             var setOrder = Enumerable.Range(0, sets.Count)
@@ -498,29 +537,18 @@ internal static class WorkspaceAnalysis
                     unit?.Project.Documents.Count() ?? 0,
                     unit?.Errors ?? 0,
                     variant.Problems.ToArray(),
-                    variant.Messages.ToArray());
+                    variant.Messages.ToArray(),
+                    variant.Properties.GetValueOrDefault("Configuration"),
+                    variant.Properties.GetValueOrDefault("Platform"));
             }).ToArray();
 
-            bool complete = discovered && details.All(v => v.Status == "analyzed");
-            int crossProject = links.Count(r =>
-                entities[r.Source].ProjectId is { } from && entities[r.Target].ProjectId is { } to && from != to);
-
-            return new SemanticWorkspace(
-                1, "roslyn", manifest.Input, manifest.Configuration, manifest.Platform,
-                complete ? "complete" : "incomplete",
-                new SemanticSummary(
-                    entities.Count(e => e.Origin == "workspace"),
-                    entities.Count(e => e.Origin == "external"),
-                    links.Length,
-                    crossProject,
-                    links.Count(r => entities[r.Target].Origin == "external"),
-                    unresolvedNames,
-                    unresolvedCalls, issues.Count(i => i.Status == "ambiguous")),
-                projects,
-                details,
-                external.Select(a => new ExternalAssembly(a.Key, a.Value.ToArray())).ToArray(),
-                entities,
-                links,
+            return new Emission(projects, details, entities, links,
+                issues.Select(i => new BindingIssue(i.Kind, i.Status, i.Reason, i.Text,
+                    i.Source.Length == 0 ? null : position[i.Source], i.File, i.Line, i.Column,
+                    variantPosition[i.Variant], i.Candidates.Select(c => position[c]).Order().ToArray()))
+                    .OrderBy(i => i.File, StringComparer.Ordinal).ThenBy(i => i.Line).ThenBy(i => i.Column)
+                    .ThenBy(i => i.Kind, StringComparer.Ordinal).ThenBy(i => i.Variant)
+                    .ThenBy(i => i.Text, StringComparer.Ordinal).ToArray(),
                 setOrder.Select(i => new DispatchSet(
                     position[sets[i].Declared],
                     sets[i].Candidates
@@ -531,12 +559,7 @@ internal static class WorkspaceAnalysis
                                 .OrderBy(w => w.ImplementationVariant).ToArray()))
                         .OrderBy(c => c.Target)
                         .ToArray())).ToArray(),
-                issues.Select(i => new BindingIssue(i.Kind, i.Status, i.Reason, i.Text,
-                    i.Source.Length == 0 ? null : position[i.Source], i.File, i.Line, i.Column,
-                    variantPosition[i.Variant], i.Candidates.Select(c => position[c]).Order().ToArray()))
-                    .OrderBy(i => i.File, StringComparer.Ordinal).ThenBy(i => i.Line).ThenBy(i => i.Column)
-                    .ThenBy(i => i.Kind, StringComparer.Ordinal).ThenBy(i => i.Variant)
-                    .ThenBy(i => i.Text, StringComparer.Ordinal).ToArray(),
+                external.Select(a => new ExternalAssembly(a.Key, a.Value.ToArray())).ToArray(),
                 manifest.WorkspaceDiagnostics);
         }
 

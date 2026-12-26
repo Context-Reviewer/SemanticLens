@@ -284,6 +284,37 @@ class Broken {
     Assert-Check ($conflict.Variants[0].Status -eq 'not-loaded' -and $conflict.Variants[0].Problems[0] -like 'Ambiguous reference*') 'Conflicting evaluations are never chosen arbitrarily'
     Assert-Check (@($conflict.Relations | Where-Object File -eq 'Conflict/Code.cs').Count -eq 0) 'Ambiguous project contributes no speculative bindings'
 
+    # Compare every schema 1 field, including array order, from the accepted
+    # 4C fixture. Extra schema 2 fields are allowed, missing fields are not.
+    function Compare-LegacyValue($expected, $actual, $path) {
+        if ($expected -is [Collections.IDictionary]) {
+            foreach ($key in $expected.Keys) {
+                if (!$actual.Contains($key)) { throw "Missing field $path.$key" }
+                Compare-LegacyValue $expected[$key] $actual[$key] "$path.$key"
+            }
+        } elseif ($expected -is [array]) {
+            if ($actual -isnot [array] -or $expected.Length -ne $actual.Length) { throw "Array changed at $path" }
+            for ($i = 0; $i -lt $expected.Length; $i++) {
+                Compare-LegacyValue $expected[$i] $actual[$i] "$path[$i]"
+            }
+        } elseif (![object]::Equals($expected, $actual)) { throw "Value changed at $path" }
+    }
+
+    $classic = New-Item -ItemType Directory (Join-Path $root 'classic')
+    $inputFile = Join-Path $classic 'Legacy.csproj'
+    Set-Content $inputFile '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><GenerateAssemblyInfo>false</GenerateAssemblyInfo><GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute></PropertyGroup></Project>'
+    Set-Content (Join-Path $classic 'Classic.cs') 'class Classic { void Start() => Stop(); void Stop() { } }'
+    & dotnet restore $inputFile | Out-Null
+    if ($LASTEXITCODE) { throw 'Legacy fixture restore failed.' }
+    & dotnet $dll analyze-workspace $inputFile (Join-Path $root 'upgraded') Release | Out-Host
+    if ($LASTEXITCODE) { throw 'Legacy fixture analysis failed.' }
+    $prior = Get-Content (Join-Path $PSScriptRoot '../tests/ProviderContracts/Legacy/semantics.json') -Raw | ConvertFrom-Json -AsHashtable
+    $next = Get-Content (Join-Path $root 'upgraded/semantics.json') -Raw | ConvertFrom-Json -AsHashtable
+    if ($prior.SchemaVersion -ne 1 -or $next.SchemaVersion -ne 2) { throw 'Unexpected schema versions' }
+    $prior.Remove('SchemaVersion')
+    Compare-LegacyValue $prior $next 'workspace'
+    Assert-Check ($next.Contributions[0].Provider.Id -eq 'roslyn') 'Schema 2 retains all Phase 4C semantic fields'
+
     if ($Explore) {
         foreach ($name in 'main', 'broken') {
             & (Join-Path $PSScriptRoot 'Test-Browser.ps1') -WorkspacePage (Join-Path $root "$name/Workspace.html")

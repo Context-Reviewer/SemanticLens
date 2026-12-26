@@ -9,25 +9,26 @@ internal static class WorkspacePage
         IReadOnlyDictionary<string, string>? sources = null)
     {
         using var model = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory, "semantics.json")));
-        using var manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory, "workspace.json")));
         var w = model.RootElement;
-        var m = manifest.RootElement;
-        if (w.GetProperty("SchemaVersion").GetInt32() != 1 || m.GetProperty("SchemaVersion").GetInt32() != 3 ||
-            w.GetProperty("Input").GetString() != m.GetProperty("Input").GetString() ||
-            w.GetProperty("Configuration").GetString() != m.GetProperty("Configuration").GetString() ||
-            w.GetProperty("Platform").GetString() != m.GetProperty("Platform").GetString())
-            throw new InvalidDataException("Unsupported or mismatched workspace reports.");
+        var workspace = WorkspaceStore.Read(w);
+        using var manifest = workspace.SchemaVersion == 1 || workspace.RequiresManifest
+            ? JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory, "workspace.json"))) : null;
+        var m = manifest?.RootElement;
+        if (m is JsonElement discovery)
+        {
+            if (discovery.GetProperty("SchemaVersion").GetInt32() != 3 ||
+                workspace.Input != discovery.GetProperty("Input").GetString() ||
+                workspace.Configuration != discovery.GetProperty("Configuration").GetString() ||
+                workspace.Platform != discovery.GetProperty("Platform").GetString())
+                throw new InvalidDataException("Unsupported or mismatched workspace reports.");
 
-        foreach (var name in new[] { "Projects", "Entities", "Variants", "Relations", "DispatchSets",
-                     "ExternalAssemblies", "BindingIssues", "Diagnostics" })
-            if (w.GetProperty(name).ValueKind != JsonValueKind.Array)
-                throw new InvalidDataException("Invalid workspace collection: " + name);
-        var ids = m.GetProperty("Projects").EnumerateArray()
-            .SelectMany(p => p.GetProperty("Evaluations").EnumerateArray())
-            .SelectMany(e => e.GetProperty("Variants").EnumerateArray())
-            .Select(v => v.GetProperty("Id").GetString()).ToHashSet();
-        if (w.GetProperty("Variants").EnumerateArray().Any(v => !ids.Contains(v.GetProperty("Id").GetString())))
-            throw new InvalidDataException("Workspace variants do not match the discovery manifest.");
+            var ids = discovery.GetProperty("Projects").EnumerateArray()
+                .SelectMany(p => p.GetProperty("Evaluations").EnumerateArray())
+                .SelectMany(e => e.GetProperty("Variants").EnumerateArray())
+                .Select(v => v.GetProperty("Id").GetString()).ToHashSet();
+            if (workspace.Variants.Any(v => !ids.Contains(v.Id)))
+                throw new InvalidDataException("Workspace variants do not match the discovery manifest.");
+        }
 
         using var template = new StreamReader(typeof(WorkspacePage).Assembly
             .GetManifestResourceStream("WorkspaceBrowser.html")!);

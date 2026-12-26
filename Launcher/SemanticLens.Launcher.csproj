@@ -11,4 +11,8 @@
     <Compile Include="../Analyzer/WorkspacePage.cs" Link="WorkspacePage.cs" />
     <EmbeddedResource Include="../Analyzer/Templates/WorkspaceBrowser.html" LogicalName="WorkspaceBrowser.html" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/SemanticLens.Core.csproj" />
+    <Using Include="SemanticLens.Core" />
+  </ItemGroup>
 </Project>

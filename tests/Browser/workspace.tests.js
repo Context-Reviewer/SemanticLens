@@ -17,7 +17,40 @@
     }
     try {
         const name=text('#title');
-        if(name==='Broken.slnx') {
+        if(name==='Fixture.catalog') {
+            check('Provider diagnostics without build manifest',text('#detail').includes('Partial symbol table') &&
+                text('#detail').includes('Only fixture entries available'));
+            check('Ambiguity without source',text('#detail').includes('ambiguous') && !text('#detail').includes('null:null'));
+            select('search','Entry()');
+            const entries=[...document.querySelectorAll('#results button')];
+            check('Both providers searchable',entries.length===2);
+            entries[0].click();
+            if(!text('.item > small').includes('observed')) entries[1].click();
+            check('Metadata location',text('#inspector').includes('metadata · table:7') && !one('#code'));
+            const location=term=>[...document.querySelectorAll('#detail .row button')].find(b=>b.textContent.includes(term)).click();
+            location('binary-relative');
+            check('Binary relative address',text('#inspector').includes('image+0x140'));
+            location('reconstructed');
+            check('Reconstruction not original source',text('#inspector').includes('fixture reconstruction') && !one('#code'));
+            check('No inferred or observed edge in confirmed graph',!one('.graph button') && !text('.item').includes('confirmed static'));
+            click('.proof');
+            check('Multiple evidence providers visible',text('#inspector').includes('independent-reader') &&
+                text('#inspector').includes('catalog-reader') && text('#inspector').includes('sample-42 only'));
+            click('.item summary');
+            check('Candidate stays inferred',text('.item details').includes('Inferred dispatch'));
+            click('.possible.entry');
+            check('Instruction offset',text('#inspector').includes('instruction-offset · entry+4'));
+            find('Endpoint');
+            check('No location required',text('#inspector').includes('No declaration') && text('.item').includes('Incoming'));
+            find('Entry()');
+            click('[data-kind="Registers"]');
+            check('Provider-specific relationship kind',text('.item').includes('framework'));
+        } else if(name==='Legacy.csproj') {
+            find('Classic.Start()');
+            check('Schema 1 call graph',text('.graph').includes('Stop'));
+            click('.proof');
+            check('Schema 1 binding evidence',text('#inspector').includes('roslyn / operation') && !one('#code'));
+        } else if(name==='Broken.slnx') {
             check('Partial workspace warning',!one('#notice').hidden && text('#status').includes('Incomplete'));
             check('Compiler diagnostics visible',text('#inspector').includes('CS0121'));
             const issues=[...document.querySelectorAll('#detail .entry')];

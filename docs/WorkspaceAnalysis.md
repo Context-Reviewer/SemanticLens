@@ -8,7 +8,7 @@ dotnet restore path/to/App.sln
 dotnet Analyzer/bin/Release/net10.0/SemanticLens.Analyzer.dll analyze-workspace path/to/App.sln new-output-folder Release AnyCPU
 ```
 
-The positional configuration, platform and optional final framework match [discovery](WorkspaceDiscovery.md). Choose a new directory each time. The command writes the schema 3 discovery manifest `workspace.json` and the schema 1 report `semantics.json`. Phase 4C adds a [self-contained browser](USER-GUIDE.md) in `Workspace.html`.
+The positional configuration, platform and optional final framework match [discovery](WorkspaceDiscovery.md). Choose a new directory each time. The command writes the schema 3 discovery manifest `workspace.json` and the [schema 2 semantic report](SemanticContracts.md) in `semantics.json`. Phase 4B and 4C schema 1 reports remain readable. Phase 4C adds a [self-contained browser](USER-GUIDE.md) in `Workspace.html`.
 
 | Exit | Meaning | Where to look |
 | --- | --- | --- |
@@ -35,11 +35,11 @@ foreach ($r in $w.Relations | Where-Object Kind -eq Calls) {
 }
 ```
 
-Positions in arrays are zero-based and local to one report. Source lines and columns start at one. Use entity IDs to compare symbols and join variant IDs to the manifest for effective global properties. A dependency reached through an SDK transitive reference can require an additional framework. Its variant has reason `transitive`. If a project directly requires conflicting evaluations of the same dependency, analysis reports their IDs and skips that consumer.
+Positions in arrays are zero-based and local to one report. Source lines and columns start at one. Use scoped entity keys within a versioned snapshot and provider-local C# IDs for comparisons within the same identity scheme. Join variant IDs to the manifest for effective global properties. A dependency reached through an SDK transitive reference can require an additional framework. Its variant has reason `transitive`. If a project directly requires conflicting evaluations of the same dependency, analysis reports their IDs and skips that consumer.
 
 ## Evidence and identity
 
-- The report names its provider. The shared records in `SemanticModel.cs` contain no Roslyn or MSBuild objects. The loader and analysis session own the compilation-specific mappings.
+- The report names its provider. The shared records in `Core/SemanticModel.cs` contain no Roslyn or MSBuild objects. The loader and analysis session own the compilation-specific mappings.
 - Project identity separates equal assembly names. Declarations of one project member share an entity across configurations and frameworks. Each location records the variants that actually contain it. File-local types include the relative file in their identity. Locals and anonymous functions use source positions, so edits can change their IDs.
 - Each variant reports its compiled assembly identity. External entities retain the complete referenced identity including version and public key token. `ExternalAssemblies` summarizes versions by name. Namespaces are shared. Implicit constructors, synthesized members and generated symbols may have no indexed declaration.
 - `Calls`, `References`, `Accesses`, `Implements` and `Overrides` record both endpoints, the source site and per-variant evidence. The basis identifies the compiler operation, symbol lookup, interface map or override. A confirmed binding describes static resolution only. The target variant identifies the selected workspace dependency when applicable. For inherited implementations the evidence can come from a third type that establishes the interface contract.

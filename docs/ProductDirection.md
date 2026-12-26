@@ -9,7 +9,7 @@ SemanticLens is evolving into a local-first software intelligence platform. A us
 | 4A | [Discover projects and resolve solution configurations and reference variants](WorkspaceDiscovery.md). |
 | 4B | [Resolve semantic relationships across projects](WorkspaceAnalysis.md) while preserving project and variant identity. |
 | 4C | [Explore a unified workspace through the desktop application and browser](USER-GUIDE.md). |
-| 4D | Consolidate the technology-independent semantic model and its extension points. |
+| 4D | [Consolidate the technology-independent semantic model and its extension points](SemanticContracts.md). |
 | 5 | Persist indexes and scale search and navigation to larger workspaces. |
 | 6 | Discover applications and orchestrate applicable providers automatically. |
 | 7 | Recover managed .NET types, methods and call relationships using established libraries. |

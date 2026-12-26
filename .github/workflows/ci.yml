@@ -34,6 +34,9 @@ jobs:
       - name: Workspace analysis suite
         shell: pwsh
         run: ./Analyzer/Test-WorkspaceAnalysis.ps1 -SkipBuild -Explore
+      - name: Provider contracts and legacy browser
+        shell: pwsh
+        run: ./Analyzer/Test-ProviderContracts.ps1
       - name: Workspace desktop suite
         run: dotnet run --project tests/WorkspaceDesktop -c Release
       - name: Example analysis

@@ -75,11 +75,16 @@ details{margin:10px 0}summary{cursor:pointer;color:var(--blue);overflow-wrap:any
 const $ = id => document.getElementById(id);
 const {w,m,sources} = JSON.parse($('data').textContent);
 const E = w.Entities, R = w.Relations, V = w.Variants;
-const projects = new Map(w.Projects.map(p=>[p.Id,p.Path]));
+const providers=new Map((w.Contributions||[]).map(c=>[c.Id,c]));
+const providerName=id=>providers.get(id)?.Provider.Id || w.Provider;
+const projects = new Map(w.Projects.map(p=>[p.Id,w.Projects.some(other=>other.Path===p.Path && other.Id!==p.Id)
+    ? p.Path+' · '+p.Id.slice(0,10) : p.Path]));
 const settings = new Map();
-for(const project of m.Projects) for(const evaluation of project.Evaluations)
+for(const project of m?.Projects||[]) for(const evaluation of project.Evaluations)
     for(const variant of evaluation.Variants) settings.set(variant.Id,evaluation.GlobalProperties);
 function prop(v,key) {
+    if(v[key])return v[key];
+    if(!m)return '';
     const props = settings.get(v.Id) || {};
     return props[Object.keys(props).find(k=>k.toLowerCase()===key.toLowerCase())] || 'Project default';
 }
@@ -87,7 +92,7 @@ const configuration = v=>prop(v,'Configuration');
 const projectName = id=>projects.get(id)?.split('/').pop() || 'Shared';
 const variantLabel = i=>{
     const v=V[i];
-    return [projects.get(v.ProjectId),configuration(v),prop(v,'Platform'),v.TargetFramework].join(' · ');
+    return [projects.get(v.ProjectId)||providerName(v.ContributionId),configuration(v),prop(v,'Platform'),v.TargetFramework].filter(Boolean).join(' · ');
 };
 const owner = e=>projects.get(e.ProjectId) || e.ExternalIdentity || e.Assembly || e.Origin;
 const label = e=>e.Signature || e.Name || e.Kind;
@@ -108,20 +113,21 @@ function options(id,title,values) {
     $(id).add(new Option(title,''));
     for(const value of [...new Set(values)].sort()) $(id).add(new Option(value,value));
 }
-options('project','All projects',w.Projects.map(p=>p.Path));
+options('project','All projects',projects.values());
 options('framework','All frameworks',V.map(v=>v.TargetFramework).filter(Boolean));
-options('config','All configurations',V.map(configuration));
+options('config','All configurations',V.map(configuration).filter(Boolean));
 options('kind','All kinds',E.map(e=>e.Kind));
 $('title').textContent=w.Input;
 document.title=w.Input+' · SemanticLens';
 $('summary').textContent=w.Projects.length+' projects  /  '+E.length.toLocaleString()+' entities  /  '+R.length.toLocaleString()+' relationships';
 $('status').textContent=w.Status==='complete'?'✓ Complete':'⚠ Incomplete';
 $('issues').textContent='Diagnostics · '+w.BindingIssues.length+' binding issues';
+if(w.Status==='unsupported')$('status').textContent='Unsupported';
 if(w.Status!=='complete' || !sources){
     $('status').className=w.Status==='complete'?'':'bad';
     $('notice').hidden=false;
-    $('notice').textContent=(w.Status==='complete'?'':'Partial results. Open Diagnostics for discovery and compilation problems. ')+
-        (sources?'':'Imported report without source snapshots. Locations refer to the original analysis.');
+    $('notice').textContent=(w.Status==='complete'?'':'Partial or unsupported results. Review Diagnostics. ')+
+        (sources?'':m?'Imported report without source snapshots. Locations refer to the original analysis.':'No original source snapshots. Inspect location types and provenance.');
 }
 const adjacent=E.map(()=>[]), uses=E.map(()=>new Set());
 const lookup=E.map(e=>[e.Name,e.Signature,e.Kind,owner(e)].join(' ').toLowerCase());
@@ -186,10 +192,18 @@ function visit(i,remember=true){
     add(detail,'h1',label(e));
     if(!visible(i))add(detail,'p','Outside the current filters. Clear filters to see all evidence.','bad');
     if(e.Container!=null) button(detail,'↑ '+label(E[e.Container]),()=>visit(e.Container),'link');
-    const locations=e.Declarations.filter(d=>d.Variants.some(matches));
+    if(e.ContributionId){
+        const c=providers.get(e.ContributionId);
+        const info=add(detail,'details');
+        add(info,'summary',c.Provider.Id+' · '+c.Artifact.Name);
+        add(info,'small','Provider version · '+c.Provider.Version);
+        add(info,'small','Artifact version · '+c.Artifact.Version);
+        add(info,'small','Entity key · '+e.Key);
+    }
+    const locations=e.Declarations.filter(d=>!d.Variants.length || d.Variants.some(matches));
     if(locations.length){
         const sites=add(detail,'div',null,'row');
-        for(const d of locations)button(sites,d.File+':'+d.StartLine,()=>declaration(d),'link');
+        for(const d of locations)button(sites,locationLabel(d),()=>declaration(d),'link');
         declaration(locations[0]);
     }else{
         add(inspector,'h2',e.Origin==='external'?'External dependency':'Entity metadata');
@@ -200,7 +214,8 @@ function visit(i,remember=true){
     const edges=adjacent[i].filter(r=>proofs(r).length);
     const tabs=add(detail,'div',null,'tabs');
     const body=add(detail,'div');
-    for(const kind of ['Calls','References','Accesses','Implements','Overrides','All']){
+    const kinds=new Set(['Calls','References','Accesses','Implements','Overrides',...edges.map(r=>r.Kind),'All']);
+    for(const kind of kinds){
         const chosen=edges.filter(r=>kind==='All'||r.Kind===kind);
         const b=button(tabs,kind+' '+chosen.length,()=>{tab=kind;render()});
         b.dataset.kind=kind;
@@ -208,18 +223,28 @@ function visit(i,remember=true){
             for(const child of tabs.children)child.classList.toggle('active',child===b);
             connectors.disconnect();
             body.replaceChildren();
-            if(kind==='Calls')graph(body,i,chosen);
+            if(kind==='Calls')graph(body,i,chosen.filter(r=>proofs(r).some(p=>p.Status==='confirmed')));
             if(!chosen.length)add(body,'p','No '+kind.toLowerCase()+' relationships in this selection.','note');
             paginate(body,chosen,relation);
         }
         if(tab===kind)render();
     }
 }
+function locationLabel(d){
+    return !d.Kind || d.Kind==='source' ? d.File+':'+d.StartLine : d.Kind+' · '+d.Locator;
+}
+function inspectLocation(d){
+    if(!d.Kind || d.Kind==='source')source(d.File,d.StartLine);
+    else {
+        add(inspector,'p',locationLabel(d),'location');
+        add(inspector,'small','Origin · '+d.Origin);
+    }
+}
 function declaration(d){
     inspector.replaceChildren();
     add(inspector,'h2','Declaration');
     for(const v of d.Variants.filter(matches))add(inspector,'small',variantLabel(v));
-    source(d.File,d.StartLine);
+    inspectLocation(d);
 }
 function paginate(parent,items,draw){
     let offset=0;
@@ -309,15 +334,16 @@ function relation(parent,r){
     const incoming=r.Target===current;
     const target=incoming?r.Source:r.Target;
     const box=add(parent,'div',null,'item');
-    add(box,'small',(incoming?'Incoming':'Outgoing')+' · '+r.Kind+' · confirmed static','ok');
+    const classes=classification(r);
+    add(box,'small',(incoming?'Incoming':'Outgoing')+' · '+r.Kind+' · '+classes,classes==='confirmed static'?'ok':'possible');
     button(box,label(E[target]),()=>visit(target),'link '+E[target].Origin);
     add(box,'small',owner(E[target]));
-    button(box,r.File+':'+r.Line+' · Evidence',()=>evidence(r),'proof');
+    button(box,(r.File?r.File+':'+r.Line+' · ':'')+'Evidence',()=>evidence(r),'proof');
     if(r.DispatchSet!=null){
         const candidates=w.DispatchSets[r.DispatchSet].Candidates;
         const group=add(box,'details');
         add(group,'summary','Inferred dispatch · '+candidates.length+' possible','possible');
-        add(group,'small','Static possibilities only. No execution was observed.');
+        add(group,'small','Static possibilities only. No execution is established by this inference.');
         for(const c of candidates){
             const b=button(group,label(E[c.Target]),()=>visit(c.Target),'entry possible');
             add(b,'small',owner(E[c.Target])+' · '+c.Evidence);
@@ -328,16 +354,23 @@ function relation(parent,r){
         }
     }
 }
+function classification(r){
+    return [...new Set(proofs(r).map(p=>p.Status==='confirmed'?'confirmed static':p.Status))].join(' + ');
+}
 function evidence(r){
     inspector.replaceChildren();
-    add(inspector,'h2','Confirmed static · '+r.Kind,'ok');
+    const classes=classification(r);
+    add(inspector,'h2',classes+' · '+r.Kind,classes==='confirmed static'?'ok':'possible');
     button(inspector,label(E[r.Source]),()=>visit(r.Source),'link');
     add(inspector,'small','→ '+label(E[r.Target]));
     add(inspector,'p',r.Detail);
     for(const proof of proofs(r)){
-        add(inspector,'small',w.Provider+' / '+proof.Basis);
+        add(inspector,'small',providerName(proof.ContributionId)+' / '+proof.Basis+' · '+proof.Status);
+        if(proof.Id)add(inspector,'small','Evidence ID · '+proof.Id);
+        if(proof.RecordingId)add(inspector,'p','Observed in recording '+proof.RecordingId+' only.');
+        if(proof.Location)inspectLocation(proof.Location);
         add(inspector,'p',variantLabel(proof.Variant));
-        add(inspector,'small','Evidence site · '+r.File+':'+r.Line+':'+r.Column);
+        if(r.File && !proof.Location && !proof.RecordingId)add(inspector,'small','Evidence site · '+r.File+':'+r.Line+':'+r.Column);
         if(proof.TargetVariant!=null)add(inspector,'small','Target · '+variantLabel(proof.TargetVariant));
         else add(inspector,'small','Target · '+owner(E[r.Target]));
     }
@@ -398,13 +431,18 @@ function diagnostics(){
     add(detail,'h1','Workspace diagnostics');
     add(detail,'p',w.Provider+' · '+w.Configuration+' · '+w.Platform+' · '+w.Status,w.Status==='complete'?'ok':'bad');
     for(const text of w.Diagnostics)add(detail,'p',text,'bad');
-    for(const root of m.RootSelections.filter(r=>r.Status!=='selected'))
+    for(const c of providers.values()){
+        add(detail,'small',[c.Provider.Id,c.Provider.Version,c.Artifact.Kind,c.Artifact.Name,c.Status].join(' · '));
+        for(const d of c.Diagnostics)add(detail,'p',d.Severity+' · '+d.Code+' · '+d.Message);
+        for(const limit of c.Limitations)add(detail,'small',limit);
+    }
+    for(const root of (m?.RootSelections||[]).filter(r=>r.Status!=='selected'))
         add(detail,'p',root.Path+' · '+root.Status+' · '+root.Reason,'bad');
-    for(const r of m.ReferenceResolutions.filter(r=>!r.TargetVariantId))
+    for(const r of (m?.ReferenceResolutions||[]).filter(r=>!r.TargetVariantId))
         add(detail,'p',r.SourceProject+' → '+r.TargetProject+' · '+r.Status,'bad');
-    for(const cycle of m.DependencyCycles)add(detail,'p','Dependency cycle · '+cycle.map(id=>
+    for(const cycle of m?.DependencyCycles||[])add(detail,'p','Dependency cycle · '+cycle.map(id=>
         m.Projects.find(p=>p.Evaluations.some(ev=>ev.Variants.some(v=>v.Id===id)))?.Path||id).join(' → '),'bad');
-    for(const p of m.Projects)for(const ev of p.Evaluations){
+    for(const p of m?.Projects||[])for(const ev of p.Evaluations){
         if(ev.Status!=='evaluated')add(detail,'p',p.Path+' · '+ev.Status,'bad');
         for(const d of ev.Diagnostics)add(detail,'p',d,'bad');
     }
@@ -413,7 +451,7 @@ function diagnostics(){
     add(detail,'p',issues.length+' in selection · '+w.Summary.AmbiguousBindings+' ambiguous across workspace');
     paginate(detail,issues,(parent,issue)=>{
         const b=button(parent,issue.Status+' · '+issue.Text,()=>inspectIssue(issue),'entry bad');
-        add(b,'small',issue.File+':'+issue.Line+' · '+issue.Kind+' · '+issue.Reason);
+        add(b,'small',(issue.File?issue.File+':'+issue.Line+' · ':'')+issue.Kind+' · '+issue.Reason);
     });
     add(inspector,'h2','All project variants');
     for(const [i,v] of V.entries()){
@@ -443,7 +481,8 @@ function inspectIssue(b){
     if(b.Source!=null)button(inspector,'From '+label(E[b.Source]),()=>visit(b.Source),'link');
     add(inspector,'h3','Candidates · no confirmed binding');
     for(const i of b.Candidates)button(inspector,label(E[i])+' · '+owner(E[i]),()=>visit(i),'entry');
-    source(b.File,b.Line,b.Column);
+    if(b.Location)inspectLocation(b.Location);
+    else source(b.File,b.Line,b.Column);
 }
 $('back').onclick=()=>visit(trail[--historyIndex],false);
 $('forward').onclick=()=>visit(trail[++historyIndex],false);

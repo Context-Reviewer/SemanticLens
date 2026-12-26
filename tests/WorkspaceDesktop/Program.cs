@@ -126,6 +126,8 @@ internal static class DesktopTests
         File.WriteAllText(Path.Combine(old, "workspace.json"), "{}");
         await window.OpenSaved(Path.Combine(old, "semantics.json"));
         Check(opened.Count == 4 && Status().StartsWith("Cannot open"), "Reject malformed saved manifest");
+        await window.OpenSaved(Path.GetFullPath("tests/ProviderContracts/Legacy/semantics.json"));
+        Check(opened.Count == 5 && File.ReadAllText(opened.Last()).Contains("Classic.Start()"), "Open accepted schema 1 report");
         Check(Action("Analyze project").IsEnabled, "Classic workflow retained");
         foreach (var path in args)
         {

@@ -1,0 +1,58 @@
+{
+  "SchemaVersion": 3,
+  "Input": "Legacy.csproj",
+  "Configuration": "Release",
+  "Platform": "AnyCPU",
+  "SolutionProperties": [],
+  "SelectionStatus": "selected",
+  "WorkspaceDiagnostics": [],
+  "DependencyCycles": [],
+  "AssemblyNameCollisions": [],
+  "RootSelections": [
+    {
+      "Path": "Legacy.csproj",
+      "EvaluationId": "e78aba539f88e0c01c4fbd4c1c140ed7a1a2f86c21ddb5e9615912cb6fdd117b",
+      "VariantId": "f1ff7a6af4f74310b6ddd822fff91a2fbb18544453a49797bb66f586fb549577",
+      "TargetFramework": "net10.0",
+      "Status": "selected",
+      "Reason": "only-framework"
+    }
+  ],
+  "SelectedVariants": [
+    {
+      "Path": "Legacy.csproj",
+      "TargetFramework": "net10.0",
+      "EvaluationId": "e78aba539f88e0c01c4fbd4c1c140ed7a1a2f86c21ddb5e9615912cb6fdd117b",
+      "VariantId": "f1ff7a6af4f74310b6ddd822fff91a2fbb18544453a49797bb66f586fb549577"
+    }
+  ],
+  "ReferenceResolutions": [],
+  "Projects": [
+    {
+      "Id": "73b41a8743f12efc201f0ed76db7615c63f579301c1fb0c3e299601287129dcb",
+      "Path": "Legacy.csproj",
+      "Language": "CSharp",
+      "Status": "evaluated",
+      "Evaluations": [
+        {
+          "Id": "e78aba539f88e0c01c4fbd4c1c140ed7a1a2f86c21ddb5e9615912cb6fdd117b",
+          "GlobalProperties": {
+            "Configuration": "Release",
+            "Platform": "AnyCPU"
+          },
+          "Status": "evaluated",
+          "Variants": [
+            {
+              "Id": "f1ff7a6af4f74310b6ddd822fff91a2fbb18544453a49797bb66f586fb549577",
+              "TargetFramework": "net10.0",
+              "SupportedBySdk": true,
+              "AssemblyName": "Legacy",
+              "References": []
+            }
+          ],
+          "Diagnostics": []
+        }
+      ]
+    }
+  ]
+}
