@@ -12,7 +12,7 @@
 
 SemanticLens is a local, compiler-aware C# source exploration toolkit built on Microsoft Roslyn. It generates a self-contained HTML browser alongside JSON and Markdown reports, with an optional Windows desktop launcher.
 
-[Workspace discovery guide](docs/WorkspaceDiscovery.md) | [Product roadmap and acceptance test](docs/ProductDirection.md)
+[Workspace discovery guide](docs/WorkspaceDiscovery.md) | [Cross-project analysis](docs/WorkspaceAnalysis.md) | [Product roadmap and acceptance test](docs/ProductDirection.md)
 
 ## Features
 

@@ -1,14 +1,17 @@
 using Microsoft.Build.Locator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.MSBuild;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Operations;
 using System.Text.Json;
 
 MSBuildLocator.RegisterDefaults();
 if (args.Length > 0 && args[0] == "discover")
 {
     Environment.ExitCode = WorkspaceDiscovery.Run(args.Skip(1).ToArray());
+    return;
+}
+if (args.Length > 0 && args[0] == "analyze-workspace")
+{
+    Environment.ExitCode = await WorkspaceAnalysis.RunAsync(args.Skip(1).ToArray());
     return;
 }
 await AnalyzeAsync(args);
@@ -29,7 +32,6 @@ static async Task AnalyzeAsync(string[] args)
     Directory.CreateDirectory(output);
 
     var workspaceMessages = new List<string>();
-    var declarations = new List<Declaration>();
 
     using var workspace = MSBuildWorkspace.Create();
 
@@ -46,60 +48,8 @@ static async Task AnalyzeAsync(string[] args)
         ?? throw new InvalidOperationException(
             "Compilation unavailable.");
 
-    foreach (var document in project.Documents)
-    {
-        var root = await document.GetSyntaxRootAsync();
-        var model = await document.GetSemanticModelAsync();
-
-        if (root == null || model == null)
-            continue;
-
-        foreach (var node in root.DescendantNodes())
-        {
-            if (node is not (
-                AnonymousFunctionExpressionSyntax or
-                ParameterSyntax or
-                TypeParameterSyntax or
-                BaseTypeDeclarationSyntax or
-                DelegateDeclarationSyntax or
-                BaseMethodDeclarationSyntax or
-                PropertyDeclarationSyntax or
-                IndexerDeclarationSyntax or
-                EnumMemberDeclarationSyntax or
-                EventDeclarationSyntax or
-                VariableDeclaratorSyntax or
-                SingleVariableDesignationSyntax or
-                ForEachStatementSyntax or
-                CatchDeclarationSyntax or
-                LocalFunctionStatementSyntax))
-                continue;
-
-            var location = node.GetLocation().GetLineSpan();
-
-            foreach (var symbol in GetDeclaredSymbols(model, node))
-            {
-                declarations.Add(new Declaration(
-                    symbol.Kind.ToString(),
-                    symbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction }
-                        ? $"Lambda at {location.StartLinePosition.Line + 1}:{location.StartLinePosition.Character + 1}"
-                        : symbol.Name,
-                    symbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction }
-                        ? $"Anonymous function at {location.StartLinePosition.Line + 1}:{location.StartLinePosition.Character + 1}"
-                        : symbol.ToDisplayString(
-                            SymbolDisplayFormat.CSharpErrorMessageFormat),
-                    symbol.ContainingType?.ToDisplayString() ?? "",
-                    Path.GetRelativePath(
-                        sourceRoot,
-                        document.FilePath ?? document.Name),
-                    location.StartLinePosition.Line + 1,
-                    location.EndLinePosition.Line + 1,
-                    SymbolIdentity.GetId(symbol),
-                    SymbolIdentity.GetId(GetDeclaredContainer(symbol)),
-                    (symbol as IMethodSymbol)?.MethodKind.ToString()
-                ));
-            }
-        }
-    }
+    var declarations = await DeclarationIndex.CollectAsync(
+        project, sourceRoot);
 
     await ReferenceIndex.GenerateAsync(project, sourceRoot, output);
     await CallGraph.GenerateAsync(project, sourceRoot, output);
@@ -192,67 +142,3 @@ static async Task AnalyzeAsync(string[] args)
 
     Environment.ExitCode = errors > 0 ? 2 : 0;
 }
-
-static IEnumerable<ISymbol> GetDeclaredSymbols(
-    SemanticModel model,
-    SyntaxNode node)
-{
-    if (node is AnonymousFunctionExpressionSyntax)
-    {
-        if (model.GetOperation(node) is IAnonymousFunctionOperation anonymous)
-            yield return anonymous.Symbol;
-        yield break;
-    }
-
-    var symbol = model.GetDeclaredSymbol(node);
-
-    if (symbol != null)
-        yield return symbol;
-
-    // A primary constructor shares its syntax with the type.
-    if (node is TypeDeclarationSyntax { ParameterList: not null } &&
-        symbol is INamedTypeSymbol type)
-    {
-        foreach (var constructor in type.InstanceConstructors)
-        {
-            if (IsDeclaredBy(constructor, node))
-                yield return constructor;
-        }
-    }
-
-    // A positional record parameter can also declare a property.
-    if (node is ParameterSyntax &&
-        symbol is IParameterSymbol { ContainingType.IsRecord: true } parameter)
-    {
-        foreach (var property in parameter.ContainingType
-            .GetMembers(parameter.Name)
-            .OfType<IPropertySymbol>())
-        {
-            if (IsDeclaredBy(property, node))
-                yield return property;
-        }
-    }
-}
-
-// Accessors and backing fields are not declarations; their property is.
-static ISymbol? GetDeclaredContainer(ISymbol symbol) =>
-    symbol.ContainingSymbol switch
-    {
-        IMethodSymbol { AssociatedSymbol: { } owner } => owner,
-        IFieldSymbol { AssociatedSymbol: { } owner } => owner,
-        var container => container
-    };
-
-static bool IsDeclaredBy(ISymbol symbol, SyntaxNode node) =>
-    symbol.DeclaringSyntaxReferences.Any(x =>
-        x.SyntaxTree == node.SyntaxTree &&
-        x.Span == node.Span);
-
-record Declaration(
-    string Kind,
-    string Name,
-    string Signature,
-    string ContainingType,
-    string File,
-    int StartLine,
-    int EndLine, string SymbolId, string ContainingSymbolId, string? MethodKind);

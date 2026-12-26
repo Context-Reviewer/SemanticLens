@@ -31,6 +31,9 @@ jobs:
       - name: Workspace discovery suite
         shell: pwsh
         run: ./Analyzer/Test-WorkspaceDiscovery.ps1 -SkipBuild
+      - name: Workspace analysis suite
+        shell: pwsh
+        run: ./Analyzer/Test-WorkspaceAnalysis.ps1 -SkipBuild
       - name: Example analysis
         shell: pwsh
         run: |

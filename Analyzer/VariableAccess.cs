@@ -116,10 +116,9 @@ internal static class VariableAccess
         };
     }
 
-    internal static async Task GenerateAsync(
+    internal static async Task<List<AccessSite>> CollectAsync(
         Project project,
-        string sourceRoot,
-        string output)
+        string sourceRoot)
     {
         var accesses = new List<AccessSite>();
 
@@ -237,6 +236,16 @@ internal static class VariableAccess
                     Classify(operation));
             }
         }
+
+        return accesses;
+    }
+
+    internal static async Task GenerateAsync(
+        Project project,
+        string sourceRoot,
+        string output)
+    {
+        var accesses = await CollectAsync(project, sourceRoot);
 
         var ordered = accesses
             .OrderBy(x => x.File)

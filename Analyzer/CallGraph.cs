@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 internal static class CallGraph
 {
@@ -14,7 +15,8 @@ internal static class CallGraph
         string File,
         int Line,
         int Column,
-        string Dispatch
+        string Dispatch,
+        [property: JsonIgnore] int? DispatchSet = null
     );
 
     // Implicit conversions have no syntax of their own, so they are only
@@ -83,10 +85,12 @@ internal static class CallGraph
         };
     }
 
-    internal static async Task GenerateAsync(
+    // dispatchSet supplies the possible targets of a virtual call, when wanted.
+    internal static async Task<(List<CallSite> Calls, int Unresolved)> CollectAsync(
         Project project,
         string sourceRoot,
-        string output)
+        Func<IInvocationOperation, int?>? dispatchSet = null,
+        Action<SemanticModel, SyntaxNode>? onUnresolved = null)
     {
         var calls = new List<CallSite>();
         int unresolved = 0;
@@ -116,6 +120,11 @@ internal static class CallGraph
 
                 if (target == null)
                 {
+                    if (onUnresolved != null)
+                    {
+                        if (operation is INameOfOperation) continue;
+                        onUnresolved(model, syntax);
+                    }
                     unresolved++;
                     continue;
                 }
@@ -134,7 +143,10 @@ internal static class CallGraph
                                 ? "Static"
                                 : "Instance";
 
-                var position = syntax.GetLocation()
+                // Chained calls can start at the same character.
+                var site = dispatchSet != null && syntax is InvocationExpressionSyntax
+                    { Expression: MemberAccessExpressionSyntax access } ? access.Name : syntax;
+                var position = site.GetLocation()
                     .GetLineSpan().StartLinePosition;
 
                 calls.Add(new CallSite(
@@ -149,7 +161,10 @@ internal static class CallGraph
                     file,
                     position.Line + 1,
                     position.Character + 1,
-                    dispatch
+                    dispatch,
+                    dispatch == "Virtual"
+                        ? dispatchSet?.Invoke(invocation!)
+                        : null
                 ));
             }
 
@@ -185,6 +200,16 @@ internal static class CallGraph
                 }
             }
         }
+
+        return (calls, unresolved);
+    }
+
+    internal static async Task GenerateAsync(
+        Project project,
+        string sourceRoot,
+        string output)
+    {
+        var (calls, unresolved) = await CollectAsync(project, sourceRoot);
 
         var ordered = calls
             .OrderBy(x => x.File)

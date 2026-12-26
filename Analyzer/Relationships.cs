@@ -30,15 +30,9 @@ internal static class Relationships
         int Line,
         int Column);
 
-    internal static async Task GenerateAsync(
-        Project project,
-        string sourceRoot,
-        string output)
+    // Source types declared by one project, in a stable order.
+    internal static async Task<INamedTypeSymbol[]> GetTypesAsync(Project project)
     {
-        var compilation = await project.GetCompilationAsync()
-            ?? throw new InvalidOperationException(
-                "Compilation unavailable.");
-
         var types = new HashSet<INamedTypeSymbol>(
             SymbolEqualityComparer.Default);
 
@@ -58,12 +52,29 @@ internal static class Relationships
             }
         }
 
-        var orderedTypes = types
+        return types
             .OrderBy(Display, StringComparer.Ordinal)
             .ToArray();
+    }
 
-        var relationships = GetRelationships(orderedTypes, sourceRoot)
-            .DistinctBy(x => (x.Kind, x.SourceId, x.TargetId))
+    internal static IEnumerable<Relationship> Collect(
+        IEnumerable<INamedTypeSymbol> types,
+        string sourceRoot, bool preserveThrough = false) =>
+        GetRelationships(types, sourceRoot)
+            .DistinctBy(x => (x.Kind, x.SourceId, x.TargetId, preserveThrough ? x.Through : ""));
+
+    internal static async Task GenerateAsync(
+        Project project,
+        string sourceRoot,
+        string output)
+    {
+        var compilation = await project.GetCompilationAsync()
+            ?? throw new InvalidOperationException(
+                "Compilation unavailable.");
+
+        var orderedTypes = await GetTypesAsync(project);
+
+        var relationships = Collect(orderedTypes, sourceRoot)
             .OrderBy(x => x.File, StringComparer.Ordinal)
             .ThenBy(x => x.Line)
             .ThenBy(x => x.Column)
@@ -173,6 +184,11 @@ internal static class Relationships
                     Same(implementation, member) ||
                     implementation.ContainingType.TypeKind ==
                         TypeKind.Interface ||
+                    // A derived type that merely inherits an established
+                    // interface map supplies no new implementation evidence.
+                    SymbolIdentity.Scope != null && type.BaseType is { } parent &&
+                        SymbolEqualityComparer.Default.Equals(
+                            parent.FindImplementationForInterfaceMember(member), implementation) ||
                     !IsInSource(implementation) && !IsInSource(member))
                     continue;
 
@@ -220,15 +236,8 @@ internal static class Relationships
 
                 if (!cache.TryGetValue(key, out var destinations))
                 {
-                    destinations = types
-                        .Select(x => FindDestination(
-                            compilation, x, target, receiver))
-                        .OfType<IMethodSymbol>()
-                        .Where(x => !x.IsAbstract &&
-                            !x.IsImplicitlyDeclared &&
-                            !Same(x, target))
-                        .DistinctBy(x => SymbolIdentity.GetId(x))
-                        .ToArray();
+                    destinations = FindDestinations(
+                        compilation, types, target, receiver);
 
                     cache.Add(key, destinations);
                 }
@@ -254,23 +263,58 @@ internal static class Relationships
         return results;
     }
 
+    // All symbols must belong to the given compilation. unknownArguments means
+    // the call uses a type this compilation cannot see, so only open generic or
+    // variant implementations can match it.
+    internal static IMethodSymbol[] FindDestinations(
+        Compilation compilation,
+        INamedTypeSymbol[] types,
+        IMethodSymbol target,
+        ITypeSymbol receiver,
+        bool unknownArguments = false) =>
+        types
+            .Select(x => FindDestination(
+                compilation, x, target, receiver, unknownArguments))
+            .OfType<IMethodSymbol>()
+            .Where(x => !x.IsAbstract &&
+                !x.IsImplicitlyDeclared &&
+                !Same(x, target))
+            .DistinctBy(x => SymbolIdentity.GetId(x))
+            .ToArray();
+
     private static IMethodSymbol? FindDestination(
         Compilation compilation,
         INamedTypeSymbol type,
         IMethodSymbol target,
-        ITypeSymbol receiver)
+        ITypeSymbol receiver,
+        bool unknownArguments)
     {
         if (type.TypeKind == TypeKind.Interface ||
             !IsCompatible(compilation, type, receiver))
             return null;
 
         if (target.ContainingType.TypeKind != TypeKind.Interface)
+        {
+            if (unknownArguments)
+            {
+                var ancestor = type;
+
+                while (ancestor != null &&
+                    !Same(ancestor, target.ContainingType))
+                    ancestor = ancestor.BaseType;
+
+                if (ancestor == null || !CanAcceptUnknown(ancestor))
+                    return null;
+            }
+
             return FindMostDerived(type, target);
+        }
 
         foreach (var contract in type.AllInterfaces)
         {
             if (!Same(contract, target.ContainingType) ||
-                !IsCompatible(compilation, contract, target.ContainingType))
+                !IsCompatible(compilation, contract, target.ContainingType) ||
+                unknownArguments && !CanAcceptUnknown(contract))
                 continue;
 
             var member = contract.GetMembers(target.Name)
@@ -308,6 +352,11 @@ internal static class Relationships
         return null;
     }
 
+    private static bool CanAcceptUnknown(INamedTypeSymbol type) =>
+        HasTypeParameter(type) ||
+        type.OriginalDefinition.TypeParameters.Any(
+            x => x.Variance != VarianceKind.None);
+
     // Open generic types are kept, because their arguments are unknown here.
     private static bool IsCompatible(
         Compilation compilation,
@@ -324,7 +373,7 @@ internal static class Relationships
             !conversion.IsUserDefined;
     }
 
-    private static bool HasTypeParameter(ITypeSymbol type) => type switch
+    internal static bool HasTypeParameter(ITypeSymbol type) => type switch
     {
         ITypeParameterSymbol => true,
         IArrayTypeSymbol x => HasTypeParameter(x.ElementType),
@@ -369,7 +418,10 @@ internal static class Relationships
         INamedTypeSymbol through,
         string sourceRoot)
     {
-        var location = source.Locations
+        // For inherited implementations the evidence is the type that
+        // establishes the contract, possibly in a different project.
+        var location = (SymbolIdentity.Scope != null && !Same(source.ContainingType!, through)
+                ? through.Locations : source.Locations)
             .Concat(through.Locations)
             .First(x => x.IsInSource)
             .GetLineSpan();

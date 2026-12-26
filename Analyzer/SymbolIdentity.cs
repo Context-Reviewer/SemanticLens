@@ -2,8 +2,20 @@ using Microsoft.CodeAnalysis;
 using System.Text;
 using System.Security.Cryptography;
 
+// Lets workspace analysis give projects their own identity. Without a scope,
+// identities use assembly names and absolute paths, as single-project reports do.
+internal interface IIdentityScope
+{
+    string GetAssemblyKey(IAssemblySymbol? assembly);
+    string GetPath(string path);
+    void Observe(string id, ISymbol symbol);
+}
+
 internal static class SymbolIdentity
 {
+    // Analysis is sequential, so one scope is active at a time.
+    internal static IIdentityScope? Scope { get; set; }
+
     internal static string GetId(ISymbol? symbol)
     {
         if (symbol == null)
@@ -25,9 +37,11 @@ internal static class SymbolIdentity
 
         symbol = symbol.OriginalDefinition;
 
-        string assembly =
-            symbol.ContainingAssembly?.Identity.ToString()
-            ?? "";
+        string assembly = Scope != null
+            ? symbol is INamespaceSymbol ? "" : Scope.GetAssemblyKey(
+                symbol as IAssemblySymbol ?? symbol.ContainingAssembly)
+            : symbol.ContainingAssembly?.Identity.ToString()
+                ?? "";
 
         // Documentation IDs are not unique for functions declared in a body
         // or for type parameters.
@@ -39,6 +53,19 @@ internal static class SymbolIdentity
             }
                 ? null
                 : symbol.GetDocumentationCommentId();
+
+        // Documentation IDs omit the file scope of C# file-local types.
+        // Use the workspace-relative file for the type and all nested members.
+        if (Scope != null && documentationId != null)
+        {
+            for (var type = symbol as INamedTypeSymbol ?? symbol.ContainingType;
+                 type != null; type = type.ContainingType)
+            {
+                if (!type.IsFileLocal) continue;
+                documentationId += "|" + GetPath(type.Locations.FirstOrDefault()?.SourceTree?.FilePath);
+                break;
+            }
+        }
 
         string identity;
 
@@ -55,7 +82,7 @@ internal static class SymbolIdentity
             var locations = symbol.Locations
                 .Where(x => x.IsInSource)
                 .Select(x =>
-                    $"{x.SourceTree?.FilePath}:" +
+                    $"{GetPath(x.SourceTree?.FilePath)}:" +
                     $"{x.SourceSpan.Start}:" +
                     $"{x.SourceSpan.Length}")
                 .OrderBy(x => x, StringComparer.Ordinal);
@@ -71,8 +98,14 @@ internal static class SymbolIdentity
                     SymbolDisplayFormat.CSharpErrorMessageFormat));
         }
 
-        return Convert.ToHexString(
+        string id = Convert.ToHexString(
             SHA256.HashData(
                 Encoding.UTF8.GetBytes(identity)));
+
+        Scope?.Observe(id, symbol);
+        return id;
     }
+
+    private static string? GetPath(string? path) =>
+        path != null && Scope != null ? Scope.GetPath(path) : path;
 }

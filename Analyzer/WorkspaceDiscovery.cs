@@ -63,12 +63,7 @@ internal static class WorkspaceDiscovery
                     break;
                 case ".sln" or ".slnx":
                     mappings = new Dictionary<string, Globals>(PathComparer);
-                    solution["BuildingSolutionFile"] = "true";
-                    solution["SolutionDir"] = Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar;
-                    solution["SolutionExt"] = Path.GetExtension(input);
-                    solution["SolutionFileName"] = Path.GetFileName(input);
-                    solution["SolutionName"] = Path.GetFileNameWithoutExtension(input);
-                    solution["SolutionPath"] = input;
+                    solution = SolutionProperties(input);
                     ReadSolution(input, solution, configuration, platform, Relative, roots, mappings, diagnostics);
                     break;
                 default:
@@ -139,6 +134,18 @@ internal static class WorkspaceDiscovery
         }
         catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
     }
+
+    // Global properties a solution build passes to every project.
+    internal static Dictionary<string, string> SolutionProperties(string input) =>
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["BuildingSolutionFile"] = "true",
+            ["SolutionDir"] = Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(input)!) + Path.DirectorySeparatorChar,
+            ["SolutionExt"] = Path.GetExtension(input),
+            ["SolutionFileName"] = Path.GetFileName(input),
+            ["SolutionName"] = Path.GetFileNameWithoutExtension(input),
+            ["SolutionPath"] = input
+        };
 
     private static void ReadSolution(
         string input,
@@ -516,6 +523,19 @@ internal static class WorkspaceDiscovery
         return parsed.Framework != FrameworkConstants.FrameworkIdentifiers.NetCoreApp ||
             !Version.TryParse(maximum, out var limit) ||
             (parsed.Version.Major, parsed.Version.Minor).CompareTo((limit.Major, limit.Minor)) <= 0;
+    }
+
+    internal static string? NearestFramework(string source, IEnumerable<string> frameworks)
+    {
+        var from = ParseFramework(source);
+        var candidates = frameworks
+            .Select(f => (Name: f, Framework: ParseFramework(f)))
+            .Where(f => !f.Framework.IsUnsupported)
+            .ToArray();
+        if (from.IsUnsupported) return null;
+
+        var nearest = new FrameworkReducer().GetNearest(from, candidates.Select(f => f.Framework));
+        return nearest == null ? null : candidates.First(f => f.Framework.Equals(nearest)).Name;
     }
 
     private static NuGetFramework ParseFramework(string framework) =>
